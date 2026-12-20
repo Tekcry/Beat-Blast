@@ -1,4 +1,4 @@
-// Screens and the game-show flow: title -> songs -> play -> results.
+// Screens and the game-show flow: songs -> play -> results. Opens straight onto the song list.
 import { settings, saveSettings, loadJSON, saveJSON } from './settings.js';
 import * as A from './audio.js';
 import * as FX from './fx.js';
@@ -57,20 +57,18 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('button, .song-card')) A.sfx.click();
 }, true);
 
-// ---------------------------------------------------------------- title
+// ---------------------------------------------------------------- first tap
 
-FX.bulbify($('#title-sign'), 30);
-
-$('#btn-start').addEventListener('click', async () => {
+// Browsers only allow sound after the first tap, so switch audio on then.
+function firstTap() {
   A.unlock();
   // Android home-screen installs can lock to upright; other browsers ignore this.
   try { screen.orientation.lock('portrait').catch(() => {}); } catch { /* not supported */ }
-  A.sfx.fanfare();
-  A.sfx.applause(3.2, 1);
-  FX.cannons(50);
-  FX.party(2500);
-  openSongs();
-});
+  removeEventListener('pointerdown', firstTap, true);
+  removeEventListener('keydown', firstTap, true);
+}
+addEventListener('pointerdown', firstTap, true);
+addEventListener('keydown', firstTap, true);
 
 Lib.clearOldDeviceSongs();
 
@@ -466,3 +464,6 @@ $('#btn-settings-done').addEventListener('click', () => {
 
 // expose for the self-test page
 window.BeatBlast = { analyze, state, game };
+
+// start on the song list
+openSongs();

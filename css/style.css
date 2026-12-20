@@ -212,7 +212,7 @@ main.shake { animation: shake 0.4s; }
 }
 body.party .bulb { animation-duration: 0.3s; }
 
-.fineprint { margin: 0; font-size: 14px; opacity: 0.7; text-align: center; }
+.fineprint { margin: 24px 0 0; font-size: 13px; opacity: 0.6; text-align: center; }
 
 /* ------------------------------------------------------------ buttons */
 
