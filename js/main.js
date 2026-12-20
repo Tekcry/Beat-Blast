@@ -1,16 +1,14 @@
-// Screens and the game-show flow: title -> contestant -> songs -> play -> results.
+// Screens and the game-show flow: title -> songs -> play -> results.
 import { settings, saveSettings, loadJSON, saveJSON } from './settings.js';
 import * as A from './audio.js';
 import * as FX from './fx.js';
 import { analyze, ANALYSIS_VERSION } from './analyzer.js';
-import { DEMOS, renderDemo } from './demo-songs.js';
 import * as Lib from './library.js';
 import { Game } from './game.js';
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const AVATARS = ['🦄', '🐶', '🐱', '🦊', '🐼', '🦖', '🐸', '🐵', '🐯', '🐙', '🦁', '🐧', '🚀', '🌟', '🤖', '👽'];
 const DIFF_NAMES = { easy: 'Easy', normal: 'Medium', hard: 'Hard' };
 const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!', 'SUPERSTAR!'];
 const TIPS = [
@@ -24,7 +22,6 @@ const TIPS = [
 ];
 
 const state = {
-  contestant: loadJSON('bb_contestant', { name: '', avatar: '🦄' }),
   diff: loadJSON('bb_diff', 'easy'),
   songs: { mine: [], library: [] },
   selected: null,
@@ -73,54 +70,12 @@ $('#btn-start').addEventListener('click', async () => {
   A.sfx.applause(3.2, 1);
   FX.cannons(50);
   FX.party(2500);
-  setupContestant();
-  show('contestant');
-});
-
-// ---------------------------------------------------------------- contestant
-
-function setupContestant() {
-  const box = $('#avatars');
-  box.innerHTML = '';
-  AVATARS.forEach((a) => {
-    const b = document.createElement('button');
-    b.className = 'avatar' + (a === state.contestant.avatar ? ' on' : '');
-    b.textContent = a;
-    b.setAttribute('aria-label', 'Choose ' + a);
-    b.addEventListener('click', () => {
-      state.contestant.avatar = a;
-      box.querySelectorAll('.avatar').forEach((x) => x.classList.toggle('on', x === b));
-      A.sfx.select();
-    });
-    box.appendChild(b);
-  });
-  $('#name-input').value = state.contestant.name;
-}
-
-$('#name-input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') $('#btn-contestant-ok').click();
-});
-
-$('#btn-contestant-ok').addEventListener('click', () => {
-  const name = $('#name-input').value.trim().slice(0, 14) || 'Superstar';
-  state.contestant.name = name;
-  saveJSON('bb_contestant', state.contestant);
-  A.sfx.correct();
-  A.sfx.applause(2.5, 0.9);
-  FX.cannons(30);
   openSongs();
-});
-
-$('#chip-contestant').addEventListener('click', () => {
-  setupContestant();
-  show('contestant');
 });
 
 // ---------------------------------------------------------------- songs
 
 async function openSongs() {
-  $('#chip-avatar').textContent = state.contestant.avatar;
-  $('#chip-name').textContent = state.contestant.name;
   show('songs');
   await refreshSongs();
 }
@@ -132,7 +87,6 @@ async function refreshSongs() {
   renderGrid($('#grid-mine'), mine, true);
   renderGrid($('#grid-library'), library, false);
   $('#group-library').classList.toggle('hidden', !library.length);
-  renderGrid($('#grid-demo'), DEMOS, false);
 }
 
 function starsHtml(n) {
@@ -223,7 +177,6 @@ const buffers = new Map(); // song id -> Promise<AudioBuffer> (a few recent ones
 function getBuffer(song) {
   if (!buffers.has(song.id)) {
     const p = (async () => {
-      if (song.kind === 'demo') return renderDemo(song);
       const data = song.kind === 'mine'
         ? await (await Lib.getSongBlob(song.id)).arrayBuffer()
         : await fetch(song.url).then((r) => { if (!r.ok) throw new Error('Song file missing'); return r.arrayBuffer(); });
@@ -237,7 +190,6 @@ function getBuffer(song) {
 }
 
 function previewOffset(song, buf) {
-  if (song.kind === 'demo') return 0.5 + (16 * 60) / song.bpm; // where the tune starts
   return buf.duration > 60 ? buf.duration * 0.3 : 0;           // skip most intros
 }
 
@@ -320,7 +272,7 @@ $('#btn-delete-song').addEventListener('click', async () => {
 
 async function loadSong(song, onProgress) {
   if (state.current && state.current.song.id === song.id) return state.current;
-  onProgress(0.05, song.kind === 'demo' ? 'Warming up the band…' : 'Tuning the instruments…');
+  onProgress(0.05, 'Tuning the instruments…');
   const buffer = await getBuffer(song);
   if (state.preparing.has(song.id)) {
     onProgress(0.1, 'Almost ready…');
@@ -330,7 +282,7 @@ async function loadSong(song, onProgress) {
   if (!analysis || analysis.version !== ANALYSIS_VERSION || Math.abs(analysis.duration - buffer.duration) > 0.5) {
     onProgress(0.12, 'The judges are listening to the beat…');
     analysis = await analyze(buffer, (p) => onProgress(0.12 + p * 0.88));
-    if (song.kind !== 'demo') Lib.saveChart(song.id, analysis);
+    Lib.saveChart(song.id, analysis);
   }
   onProgress(1, 'Ready!');
   state.current = { song, buffer, analysis };
@@ -451,7 +403,7 @@ async function showResults(stats) {
   $('#res-record').classList.add('hidden');
   $('#res-title').textContent = '';
   $('#res-score').textContent = '0';
-  $('#res-contestant').textContent = `${state.contestant.avatar} ${state.contestant.name} · ${song.title} · ${DIFF_NAMES[diff]}`;
+  $('#res-contestant').textContent = `${song.emoji || '🎵'} ${song.title} · ${DIFF_NAMES[diff]}`;
   const stars = $('#res-stars');
   stars.innerHTML = '<span>★</span>'.repeat(5);
   const c = stats.counts;
@@ -481,7 +433,7 @@ async function showResults(stats) {
   }
   $('#btn-again').textContent = '🔁 Play Again';
   const isRecord = Lib.saveScore(song.id, diff, {
-    score: stats.score, stars: stats.stars, name: state.contestant.name, avatar: state.contestant.avatar, date: Date.now(),
+    score: stats.score, stars: stats.stars, date: Date.now(),
   });
 
   show('results');
@@ -582,4 +534,4 @@ $('#btn-settings-done').addEventListener('click', () => {
 });
 
 // expose for the self-test page
-window.BeatBlast = { analyze, renderDemo, DEMOS, state, game };
+window.BeatBlast = { analyze, state, game };

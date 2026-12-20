@@ -66,7 +66,6 @@ Plain HTML, CSS and JavaScript. No build step, no libraries.
 | `js/analyzer.js` | Finds the tempo and beats (spectral flux + dynamic-programming beat tracking) and writes the note charts |
 | `js/game.js` | Falling notes, timing, scoring, streaks, crowd meter, bonus round |
 | `js/audio.js` | Music playback, synthesized game-show sounds (fanfare, applause, cheers, drumroll, airhorn) |
-| `js/demo-songs.js` | Three original practice tracks, synthesized in the browser |
 | `js/library.js` | Saved songs (IndexedDB), the repo song list, cached charts, high scores |
 | `js/fx.js` | Confetti, stage lights, marquee bulbs |
 | `js/main.js` | Screens and game-show flow |

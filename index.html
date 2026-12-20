@@ -39,29 +39,16 @@
     <p class="fineprint">Made for fun at home · Not for commercial use · Turn your sound up! 🔊</p>
   </section>
 
-  <!-- CONTESTANT -->
-  <section id="screen-contestant" class="screen">
-    <h2 class="screen-title">Who's our next contestant?</h2>
-    <div class="panel">
-      <label class="lbl" for="name-input">Your name</label>
-      <input id="name-input" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Type your name">
-      <div class="lbl">Pick your buddy</div>
-      <div class="avatars" id="avatars"></div>
-      <button class="btn btn-big btn-gold" id="btn-contestant-ok">That's me! ➜</button>
-    </div>
-  </section>
-
   <!-- SONG SELECT -->
   <section id="screen-songs" class="screen">
     <header class="topbar">
-      <button class="chip" id="chip-contestant" aria-label="Change contestant"><span id="chip-avatar"></span><span id="chip-name"></span></button>
+      <div class="topbar-spacer"></div>
       <h2 class="screen-title small">Pick a song!</h2>
       <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙️</button>
     </header>
     <div class="song-scroll">
       <div class="song-group" id="group-mine"><h3>⭐ My Songs</h3><div class="song-grid" id="grid-mine"></div></div>
       <div class="song-group hidden" id="group-library"><h3>📀 Song Library</h3><div class="song-grid" id="grid-library"></div></div>
-      <div class="song-group"><h3>🎵 Practice Tracks</h3><div class="song-grid" id="grid-demo"></div></div>
     </div>
     <input type="file" id="file-input" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple hidden>
   </section>
