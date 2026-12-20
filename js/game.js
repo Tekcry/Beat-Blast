@@ -3,19 +3,11 @@ import * as A from './audio.js';
 import * as FX from './fx.js';
 import { settings } from './settings.js';
 
-const COLORS = {
-  3: ['#ff4d6d', '#ffd23f', '#4d9dff'],
-  4: ['#ff4d6d', '#ffd23f', '#3ddc84', '#4d9dff'],
-};
-const SHAPES = {
-  3: ['triangle', 'circle', 'star'],
-  4: ['triangle', 'circle', 'square', 'star'],
-};
-const KEYS = {
-  3: [['d', 's', 'a', 'arrowleft'], ['f', 'j', ' ', 'arrowdown', 'arrowup'], ['k', 'l', ';', 'arrowright']],
-  4: [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']],
-};
-const KEY_LABEL = { 3: ['D', 'F', 'K'], 4: ['D', 'F', 'J', 'K'] };
+// Four lanes, always: each its own bright colour with a square button.
+const COLORS = ['#ff2d78', '#ffc414', '#1fe070', '#2f8bff'];
+const SHAPES = ['triangle', 'circle', 'diamond', 'star'];
+const KEYS = [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']];
+const KEY_LABEL = ['D', 'F', 'J', 'K'];
 const APPROACH = { slow: 2.3, normal: 1.8, fast: 1.35 };
 const DIFF_APPROACH = { easy: 1.15, normal: 1.0, hard: 0.85 };
 const WINDOW_SCALE = { easy: 1.35, normal: 1.15, hard: 1.0 };
@@ -39,9 +31,12 @@ function drawShape(g, shape, x, y, s) {
     g.closePath();
   } else if (shape === 'circle') {
     g.arc(x, y, s * 0.8, 0, Math.PI * 2);
-  } else if (shape === 'square') {
-    const h = s * 0.72;
-    g.rect(x - h, y - h, h * 2, h * 2);
+  } else if (shape === 'diamond') {
+    g.moveTo(x, y - s);
+    g.lineTo(x + s * 0.85, y);
+    g.lineTo(x, y + s);
+    g.lineTo(x - s * 0.85, y);
+    g.closePath();
   } else {
     for (let i = 0; i < 10; i++) {
       const r = i % 2 ? s * 0.45 : s * 1.05;
@@ -50,6 +45,22 @@ function drawShape(g, shape, x, y, s) {
     }
     g.closePath();
   }
+}
+
+function roundSq(g, x, y, size, r) {
+  const h = size / 2;
+  g.beginPath();
+  g.moveTo(x - h + r, y - h);
+  g.arcTo(x + h, y - h, x + h, y + h, r);
+  g.arcTo(x + h, y + h, x - h, y + h, r);
+  g.arcTo(x - h, y + h, x - h, y - h, r);
+  g.arcTo(x - h, y - h, x + h, y - h, r);
+  g.closePath();
+}
+
+function rgba(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
 function shade(hex, amt) {
@@ -165,7 +176,6 @@ export class Game {
   async pause() {
     if (!this.running || this.paused) return;
     this.paused = true;
-    A.stopSpeech();
     await A.suspend();
   }
 
@@ -198,71 +208,83 @@ export class Game {
     this.canvas.width = Math.round(r.width * this.dpr);
     this.canvas.height = Math.round(r.height * this.dpr);
     const lanes = this.lanes || 4;
-    this.laneW = Math.min(140, (this.W * 0.94) / lanes);
+    this.laneW = Math.min(this.W / lanes, 250);
     this.x0 = (this.W - this.laneW * lanes) / 2;
-    this.noteR = this.laneW * 0.36;
-    this.hitY = this.H - Math.max(this.noteR * 2.1, 96);
-    this.els.rating.style.top = Math.max(150, this.hitY - this.noteR * 3.2) + 'px';
+    this.pad = Math.min(this.laneW * 0.84, this.H * 0.19);      // square button size
+    this.noteS = Math.min(this.pad * 0.8, this.H * 0.115);      // square note size
+    this.noteR = this.noteS / 2;
+    this.hitY = this.H - this.pad / 2 - Math.max(14, this.laneW * 0.08);
+    this.els.rating.style.top = Math.max(150, this.hitY - this.pad * 1.45) + 'px';
     if (this.notes) this.buildSprites();
   }
 
   laneX(l) { return this.x0 + this.laneW * (l + 0.5); }
 
-  buildSprites() {
-    const r = this.noteR;
-    const size = Math.ceil(r * 2.6);
+  // Draws a chunky square button into a new canvas sprite.
+  squareSprite(size, col, shape, mode) {
     const d = this.dpr;
-    this.noteSprites = [];
-    this.targetSprites = [];
-    for (let l = 0; l < this.lanes; l++) {
-      const col = COLORS[this.lanes][l];
-      const shape = SHAPES[this.lanes][l];
-      // note: a shiny game-show buzzer button
-      const c = document.createElement('canvas');
-      c.width = c.height = size * d;
-      const g = c.getContext('2d');
-      g.scale(d, d);
-      const cx = size / 2, cy = size / 2;
-      g.shadowColor = col;
-      g.shadowBlur = r * 0.5;
-      g.fillStyle = shade(col, -0.55);
-      g.beginPath(); g.arc(cx, cy + r * 0.08, r, 0, Math.PI * 2); g.fill();
+    const S = Math.ceil(size * 1.3);
+    const c = document.createElement('canvas');
+    c.width = c.height = S * d;
+    const g = c.getContext('2d');
+    g.scale(d, d);
+    const cx = S / 2, cy = S / 2;
+    const rad = size * 0.2;
+    const lw = Math.max(3, size * 0.07);
+    if (mode === 'note') {
+      // drop shadow + chunky white border
+      g.fillStyle = 'rgba(20,0,40,0.55)';
+      roundSq(g, cx, cy + size * 0.07, size, rad); g.fill();
+      g.shadowColor = '#fff';
+      g.shadowBlur = size * 0.25;
+      g.fillStyle = '#fff';
+      roundSq(g, cx, cy, size, rad); g.fill();
       g.shadowBlur = 0;
-      const grad = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
-      grad.addColorStop(0, shade(col, 0.55));
-      grad.addColorStop(0.55, col);
-      grad.addColorStop(1, shade(col, -0.3));
+      const grad = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
+      grad.addColorStop(0, shade(col, 0.45));
+      grad.addColorStop(0.5, col);
+      grad.addColorStop(1, shade(col, -0.25));
       g.fillStyle = grad;
-      g.beginPath(); g.arc(cx, cy - r * 0.04, r * 0.9, 0, Math.PI * 2); g.fill();
+      roundSq(g, cx, cy, size - lw * 2, rad * 0.75); g.fill();
       g.fillStyle = 'rgba(255,255,255,0.45)';
-      g.beginPath(); g.ellipse(cx - r * 0.18, cy - r * 0.48, r * 0.48, r * 0.22, -0.3, 0, Math.PI * 2); g.fill();
-      g.lineWidth = Math.max(2, r * 0.08);
-      g.strokeStyle = 'rgba(40,0,60,0.55)';
-      drawShape(g, shape, cx, cy + r * 0.02, r * 0.42);
+      roundSq(g, cx, cy - size * 0.24, size * 0.68, size * 0.1); g.fill();
+      g.lineWidth = Math.max(2, size * 0.06);
+      g.strokeStyle = 'rgba(40,0,60,0.6)';
+      drawShape(g, shape, cx, cy + size * 0.03, size * 0.24);
       g.fillStyle = '#fff';
       g.stroke(); g.fill();
-      this.noteSprites.push(c);
-
-      // target ring at the hit line
-      const t = document.createElement('canvas');
-      t.width = t.height = size * d;
-      const h = t.getContext('2d');
-      h.scale(d, d);
-      h.fillStyle = 'rgba(10,0,30,0.55)';
-      h.beginPath(); h.arc(cx, cy, r * 1.02, 0, Math.PI * 2); h.fill();
-      h.lineWidth = r * 0.16;
-      h.strokeStyle = col;
-      h.shadowColor = col;
-      h.shadowBlur = r * 0.4;
-      h.beginPath(); h.arc(cx, cy, r * 0.98, 0, Math.PI * 2); h.stroke();
-      h.shadowBlur = 0;
-      h.globalAlpha = 0.45;
-      drawShape(h, shape, cx, cy, r * 0.42);
-      h.fillStyle = col;
-      h.fill();
-      this.targetSprites.push(t);
+    } else {
+      const on = mode === 'on';
+      g.fillStyle = 'rgba(20,0,40,0.6)';
+      roundSq(g, cx, cy + size * 0.06, size, rad); g.fill();
+      g.shadowColor = col;
+      g.shadowBlur = size * (on ? 0.5 : 0.25);
+      const grad = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
+      grad.addColorStop(0, on ? shade(col, 0.6) : shade(col, 0.15));
+      grad.addColorStop(1, on ? col : shade(col, -0.45));
+      g.fillStyle = grad;
+      roundSq(g, cx, cy, size, rad); g.fill();
+      g.shadowBlur = 0;
+      g.lineWidth = lw;
+      g.strokeStyle = on ? '#fff' : shade(col, 0.55);
+      roundSq(g, cx, cy, size - lw, rad); g.stroke();
+      g.globalAlpha = on ? 1 : 0.75;
+      drawShape(g, shape, cx, cy - size * 0.04, size * 0.22);
+      g.fillStyle = '#fff';
+      g.fill();
     }
-    this.spriteSize = size;
+    return { canvas: c, S };
+  }
+
+  buildSprites() {
+    this.noteSprites = [];
+    this.padSprites = [];
+    this.padOnSprites = [];
+    for (let l = 0; l < this.lanes; l++) {
+      this.noteSprites.push(this.squareSprite(this.noteS, COLORS[l], SHAPES[l], 'note'));
+      this.padSprites.push(this.squareSprite(this.pad, COLORS[l], SHAPES[l], 'pad'));
+      this.padOnSprites.push(this.squareSprite(this.pad, COLORS[l], SHAPES[l], 'on'));
+    }
   }
 
   // ------------------------------------------------------------ input
@@ -274,7 +296,7 @@ export class Game {
     }
     if (this.paused) return;
     const k = e.key.toLowerCase();
-    const lane = KEYS[this.lanes].findIndex((ks) => ks.includes(k));
+    const lane = KEYS.findIndex((ks) => ks.includes(k));
     if (lane < 0) return;
     e.preventDefault();
     if (e.repeat) return;
@@ -283,7 +305,7 @@ export class Game {
 
   keyUp(e) {
     const k = e.key.toLowerCase();
-    const lane = KEYS[this.lanes].findIndex((ks) => ks.includes(k));
+    const lane = KEYS.findIndex((ks) => ks.includes(k));
     if (lane >= 0) this.pressed[lane] = 0;
   }
 
@@ -346,7 +368,7 @@ export class Game {
     this.showRating(rating);
     A.sfx.hit(n.lane, this.lanes, rating);
     const x = this.laneX(n.lane);
-    const col = COLORS[this.lanes][n.lane];
+    const col = COLORS[n.lane];
     this.effects.push({ x, y: this.hitY, col, t0: performance.now(), perfect: rating === 'perfect' });
     const count = rating === 'perfect' ? 14 : 8;
     for (let i = 0; i < count; i++) {
@@ -384,7 +406,6 @@ export class Game {
     this.showBanner('🎉 BONUS ROUND! DOUBLE POINTS! 🎉', 'gold');
     A.sfx.fanfare();
     A.sfx.cheer(2);
-    A.say('Bonus round! Double points!', { interrupt: true });
     FX.cannons(40);
     FX.party(10000);
     FX.flash('#ffd23f');
@@ -397,7 +418,6 @@ export class Game {
     if (!m) return;
     this.lastMilestone = s;
     this.showBanner(m[0]);
-    A.say(m[1], { interrupt: true });
     if (s >= 50) A.sfx.airhorn();
     A.sfx.cheer(1.6);
     FX.cannons(s >= 50 ? 45 : 25);
@@ -517,105 +537,113 @@ export class Game {
 
   render(t) {
     const g = this.g;
-    const { W, H, lanes, laneW, x0, hitY, noteR } = this;
+    const { W, H, lanes, laneW, x0, hitY, noteS, pad } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const hwW = laneW * lanes;
     const bonus = t < this.bonusUntil;
+    const now = performance.now();
 
-    // highway
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, 'rgba(20,0,45,0.05)');
-    bg.addColorStop(0.35, 'rgba(20,0,45,0.55)');
-    bg.addColorStop(1, 'rgba(10,0,25,0.85)');
-    g.fillStyle = bg;
-    g.fillRect(x0, 0, hwW, H);
-
+    // four coloured lanes
     for (let l = 0; l < lanes; l++) {
-      const col = COLORS[lanes][l];
+      const col = COLORS[l];
+      const lx = x0 + l * laneW;
+      const lg = g.createLinearGradient(0, 0, 0, H);
+      lg.addColorStop(0, rgba(col, 0.5));
+      lg.addColorStop(0.6, rgba(col, 0.68));
+      lg.addColorStop(1, rgba(col, 0.88));
+      g.fillStyle = '#1a0436';
+      g.fillRect(lx, 0, laneW, H);
+      g.fillStyle = lg;
+      g.fillRect(lx, 0, laneW, H);
+      // flash when pressed
       const since = t - this.laneFlash[l];
-      const a = this.pressed[l] ? 0.45 : Math.max(0, 0.45 - since * 2.5);
+      const a = this.pressed[l] ? 0.5 : Math.max(0, 0.5 - since * 2.5);
       if (a > 0.01) {
-        const lg = g.createLinearGradient(0, hitY, 0, hitY - H * 0.6);
-        lg.addColorStop(0, col);
-        lg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalAlpha = a;
-        g.fillStyle = lg;
-        g.fillRect(x0 + l * laneW, 0, laneW, hitY);
-        g.globalAlpha = 1;
+        const fg = g.createLinearGradient(0, hitY, 0, 0);
+        fg.addColorStop(0, rgba('#ffffff', a));
+        fg.addColorStop(1, rgba('#ffffff', 0));
+        g.fillStyle = fg;
+        g.fillRect(lx, 0, laneW, hitY);
       }
     }
-    g.strokeStyle = 'rgba(255,255,255,0.10)';
-    g.lineWidth = 2;
+    // bonus round: rainbow shimmer over the lanes
+    if (bonus) {
+      g.globalAlpha = 0.18;
+      g.fillStyle = `hsl(${(now / 5) % 360},100%,60%)`;
+      g.fillRect(x0, 0, hwW, H);
+      g.globalAlpha = 1;
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 3;
     for (let l = 1; l < lanes; l++) {
       g.beginPath(); g.moveTo(x0 + l * laneW, 0); g.lineTo(x0 + l * laneW, H); g.stroke();
     }
-    // gold side rails
-    g.strokeStyle = bonus ? `hsl(${(performance.now() / 4) % 360},100%,65%)` : '#ffd23f';
-    g.lineWidth = 4;
+    // side rails
+    g.strokeStyle = bonus ? `hsl(${(now / 4) % 360},100%,65%)` : '#ffffff';
+    g.lineWidth = 5;
     g.shadowColor = g.strokeStyle;
     g.shadowBlur = 14;
     g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, H); g.moveTo(x0 + hwW, 0); g.lineTo(x0 + hwW, H); g.stroke();
     g.shadowBlur = 0;
 
-    const speed = (hitY + noteR * 1.5) / this.approach;
+    const speed = (hitY + noteS) / this.approach;
 
     // beat lines
-    g.lineWidth = 2;
+    g.lineWidth = 3;
     for (let i = Math.max(0, this.beatIdx - 2); i < this.beats.length; i++) {
       const b = this.beats[i];
       const y = hitY - (b - t) * speed;
       if (y < -10) break;
       if (y > hitY) continue;
-      g.strokeStyle = `rgba(255,255,255,${0.04 + 0.1 * (y / hitY)})`;
+      g.strokeStyle = `rgba(255,255,255,${0.08 + 0.2 * (y / hitY)})`;
       g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + hwW, y); g.stroke();
     }
 
-    // hit line
-    g.fillStyle = 'rgba(255,255,255,0.12)';
-    g.fillRect(x0, hitY - 3, hwW, 6);
-
-    // targets (pulse on the beat)
+    // square buttons (pulse on the beat)
     let pulse = 0;
     const lb = this.beats[this.beatIdx - 1];
     if (lb !== undefined) pulse = Math.exp(-(t - lb) * 10);
-    const S = this.spriteSize;
     for (let l = 0; l < lanes; l++) {
       const x = this.laneX(l);
-      const sc = (this.pressed[l] ? 0.9 : 1) + pulse * 0.06;
-      g.drawImage(this.targetSprites[l], x - (S * sc) / 2, hitY - (S * sc) / 2, S * sc, S * sc);
+      const on = this.pressed[l] || t - this.laneFlash[l] < 0.08;
+      const sp = on ? this.padOnSprites[l] : this.padSprites[l];
+      const sc = (on ? 0.93 : 1) + pulse * 0.05;
+      const S = sp.S * sc;
+      g.drawImage(sp.canvas, x - S / 2, hitY - S / 2 + (on ? pad * 0.04 : 0), S, S);
       if (!this._touch) {
-        g.fillStyle = 'rgba(255,255,255,0.55)';
-        g.font = `700 ${Math.round(noteR * 0.42)}px Fredoka, sans-serif`;
+        g.fillStyle = 'rgba(255,255,255,0.9)';
+        g.font = `700 ${Math.round(pad * 0.16)}px Fredoka, sans-serif`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(KEY_LABEL[lanes][l], x, Math.min(H - 12, hitY + noteR * 1.45));
+        g.fillText(KEY_LABEL[l], x, hitY + pad * 0.3);
       }
     }
 
-    // notes
+    // square notes
     while (this.drawFrom < this.notes.length && this.notes[this.drawFrom].t < t - 1.5) this.drawFrom++;
     for (let i = this.drawFrom; i < this.notes.length; i++) {
       const n = this.notes[i];
       const y = hitY - (n.t - t) * speed;
-      if (y < -noteR * 2) break;
+      if (y < -noteS) break;
       if (n.hit) continue;
-      if (y > H + noteR * 2) continue;
-      const x = this.laneX(n.lane);
+      if (y > H + noteS) continue;
+      const sp = this.noteSprites[n.lane];
       g.globalAlpha = n.judged ? 0.3 : 1;
-      g.drawImage(this.noteSprites[n.lane], x - S / 2, y - S / 2, S, S);
+      g.drawImage(sp.canvas, this.laneX(n.lane) - sp.S / 2, y - sp.S / 2, sp.S, sp.S);
     }
     g.globalAlpha = 1;
 
-    // hit rings
-    const now = performance.now();
+    // hit bursts: expanding squares
     this.effects = this.effects.filter((e) => {
       const k = (now - e.t0) / 320;
       if (k >= 1) return false;
       g.globalAlpha = 1 - k;
       g.strokeStyle = e.perfect ? '#fff' : e.col;
-      g.lineWidth = 6 * (1 - k) + 1;
-      g.beginPath(); g.arc(e.x, e.y, noteR * (1 + k * 0.9), 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 8 * (1 - k) + 1;
+      const size = pad * (1 + k * 0.6);
+      roundSq(g, e.x, e.y, size, size * 0.2);
+      g.stroke();
       return true;
     });
     // sparks
@@ -624,7 +652,8 @@ export class Game {
       if (p.life <= 0) return false;
       g.globalAlpha = p.life;
       g.fillStyle = p.col;
-      g.beginPath(); g.arc(p.x, p.y, 3.5 * p.life + 1, 0, Math.PI * 2); g.fill();
+      const sz = 7 * p.life + 2;
+      g.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
       return true;
     });
     g.globalAlpha = 1;

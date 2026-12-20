@@ -1,6 +1,6 @@
 # 🎤 Beat Blast! The Rhythm Game Show
 
-A rhythm game for kids that feels like a TV game show. Pick a song, then tap the buttons as they slide down to the beat. Spotlights, an announcer, applause, streaks, a crowd meter, a bonus round and star ratings.
+A rhythm game for kids that feels like a TV game show. Four bright coloured lanes, each with a big square button. Pick a song, then tap the buttons as the square notes slide down to the beat. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
 
 Made for fun at home. Not for commercial use.
 
@@ -9,13 +9,13 @@ Made for fun at home. Not for commercial use.
 ## How to play
 
 - Notes fall down the lanes. Tap the matching circle when a note reaches it.
-- **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys (Easy uses `D F K`).
+- **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.
 - Every 10 in a row raises the points multiplier (up to x4).
 - Fill the 👏 **CROWD** meter to start a **BONUS ROUND** with double points for 10 seconds.
-- Streak milestones at 10, 25, 50, 75 and 100 set off cheers, confetti and the announcer.
+- Streak milestones at 10, 25, 50, 75 and 100 set off cheers, airhorns and confetti. There is no voiceover.
 - End of song: drumroll, 1 to 5 stars, final score, and a **NEW RECORD** banner for a personal best.
-- Difficulty: 🐢 Easy (3 buttons), 🐰 Medium (4 buttons), 🚀 Hard (4 buttons, more notes).
+- Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). All use the same 4 buttons.
 - Press `Esc` or ⏸ to pause.
 
 ## Adding real music
@@ -38,7 +38,7 @@ On the song screen, tap **➕ Add songs** and pick music files (or drag them ont
 ⚠️ This repo is public, so anything in `music/` can be downloaded by anyone. Only put music here that you are allowed to share. For your own purchased music, use Option 1.
 
 ## Settings (⚙️)
-Music and effects volume, announcer voice, hit sounds, note speed, and **Sound delay**. If taps feel late with Bluetooth speakers or headphones, raise Sound delay (try 150-250 ms).
+Music and effects volume, hit sounds, note speed, and **Sound delay**. If taps feel late with Bluetooth speakers or headphones, raise Sound delay (try 150-250 ms).
 
 ## Install on an iPad or phone
 Open the game link in Safari or Chrome, then **Share → Add to Home Screen**. It opens full screen like an app.
@@ -57,7 +57,7 @@ Plain HTML, CSS and JavaScript. No build step, no libraries.
 |---|---|
 | `js/analyzer.js` | Finds the tempo and beats (spectral flux + dynamic-programming beat tracking) and writes the note charts |
 | `js/game.js` | Falling notes, timing, scoring, streaks, crowd meter, bonus round |
-| `js/audio.js` | Music playback, synthesized game-show sounds (fanfare, applause, cheers, drumroll, airhorn) and the announcer voice |
+| `js/audio.js` | Music playback, synthesized game-show sounds (fanfare, applause, cheers, drumroll, airhorn) |
 | `js/demo-songs.js` | Three original practice tracks, synthesized in the browser |
 | `js/library.js` | Saved songs (IndexedDB), the repo song list, cached charts, high scores |
 | `js/fx.js` | Confetti, stage lights, marquee bulbs |

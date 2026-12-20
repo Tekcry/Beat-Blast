@@ -16,6 +16,7 @@ const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!'
 const TIPS = [
   'Tap the buttons when the notes reach the circles!',
   'Keyboard players: use D F J K or the arrow keys.',
+  'Each coloured lane has its own square button - tap it when a note lands on it!',
   'Every 10 in a row makes your points bigger!',
   'Fill the CROWD meter for a BONUS ROUND with double points!',
   'Listen to the beat - the notes follow the music.',
@@ -68,8 +69,6 @@ $('#btn-start').addEventListener('click', async () => {
   FX.party(2500);
   setupContestant();
   show('contestant');
-  await A.say('Welcome to Beat Blast! The rhythm game show!');
-  if (state.screen === 'contestant') A.say("Who's our next contestant? Come on down!", { interrupt: false });
 });
 
 // ---------------------------------------------------------------- contestant
@@ -102,7 +101,6 @@ $('#btn-contestant-ok').addEventListener('click', () => {
   saveJSON('bb_contestant', state.contestant);
   A.sfx.correct();
   A.sfx.applause(2.5, 0.9);
-  A.say(`Let's hear it for ${name}!`);
   FX.cannons(30);
   openSongs();
 });
@@ -303,7 +301,7 @@ async function playSong(song, diff) {
     FX.party(2200);
     A.sfx.fanfare();
     A.sfx.applause(3, 0.9);
-    await A.say(`Contestant ${state.contestant.name} is playing ${song.title}! Let's give them a big hand!`);
+    await sleep(2000);
     if (state.screen !== 'game') return;
     game.start();
   } catch (err) {
@@ -374,7 +372,6 @@ async function showResults(stats) {
   });
 
   show('results');
-  A.say('And the results are in!');
   A.sfx.drumroll(2.2);
   await sleep(2300);
   if (!alive()) return;
@@ -421,28 +418,23 @@ async function showResults(stats) {
   FX.party(3000);
   if (stats.stars >= 4) FX.rain(3500);
 
-  let line = `${title.replace('!', '')}! ${state.contestant.name} scored ${stats.score.toLocaleString()} points!`;
   if (isRecord && stats.score > 0) {
     await sleep(700);
     if (!alive()) return;
     $('#res-record').classList.remove('hidden');
     A.sfx.airhorn();
     FX.rain(3000);
-    line += " That's a new record!";
   }
-  A.say(line);
 }
 
 $('#btn-again').addEventListener('click', () => {
   state.resultsToken++;
-  A.stopSpeech();
   FX.clear();
   const { song, diff } = state.current;
   playSong(song, diff);
 });
 $('#btn-pick').addEventListener('click', () => {
   state.resultsToken++;
-  A.stopSpeech();
   FX.clear();
   openSongs();
 });
@@ -452,7 +444,6 @@ $('#btn-pick').addEventListener('click', () => {
 function syncSettingsUI() {
   $('#set-music').value = settings.musicVol;
   $('#set-sfx').value = settings.sfxVol;
-  $('#set-voice').checked = settings.voice;
   $('#set-hits').checked = settings.hitSounds;
   $('#set-delay').value = settings.delayMs;
   $('#set-delay-val').textContent = settings.delayMs + ' ms';
@@ -463,7 +454,6 @@ $('#btn-settings').addEventListener('click', () => { syncSettingsUI(); openModal
 $('#set-music').addEventListener('input', (e) => { settings.musicVol = +e.target.value; A.applyVolumes(); });
 $('#set-sfx').addEventListener('input', (e) => { settings.sfxVol = +e.target.value; A.applyVolumes(); });
 $('#set-sfx').addEventListener('change', () => A.sfx.ding());
-$('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; if (settings.voice) A.say('Hello!'); });
 $('#set-hits').addEventListener('change', (e) => { settings.hitSounds = e.target.checked; });
 $('#set-delay').addEventListener('input', (e) => {
   settings.delayMs = +e.target.value;

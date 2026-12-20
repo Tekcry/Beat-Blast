@@ -1,5 +1,5 @@
 // Audio engine: one shared AudioContext, music playback, synthesized
-// game-show sound effects and the announcer voice.
+// game-show sound effects. No voices.
 import { settings } from './settings.js';
 
 let ctx = null;
@@ -41,7 +41,6 @@ export function unlock() {
   s.buffer = b;
   s.connect(c.destination);
   s.start(0);
-  primeSpeech();
 }
 
 export function applyVolumes() {
@@ -319,70 +318,3 @@ export const sfx = {
     osc('square', 1800, at(t0), 0.03, 0.025, { filter: { freq: 4000 } });
   },
 };
-
-// ---------------------------------------------------------------- announcer
-
-let voice = null;
-function pickVoice() {
-  if (!('speechSynthesis' in window)) return null;
-  const vs = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
-  if (!vs.length) return null;
-  const score = (v) => {
-    let s = 0;
-    if (/natural|neural|online/i.test(v.name)) s += 5;
-    if (/google/i.test(v.name)) s += 4;
-    if (/daniel|samantha|karen|lee|aaron|guy|aria|jenny/i.test(v.name)) s += 3;
-    if (/en-(AU|GB|US)/i.test(v.lang)) s += 1;
-    if (/compact|whisper|bad|bells|trinoids|zarvox|novelty/i.test(v.name)) s -= 10;
-    return s;
-  };
-  return vs.sort((a, b) => score(b) - score(a))[0];
-}
-if ('speechSynthesis' in window) {
-  speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); };
-  voice = pickVoice();
-}
-
-function primeSpeech() {
-  if (!('speechSynthesis' in window)) return;
-  try {
-    const u = new SpeechSynthesisUtterance(' ');
-    u.volume = 0;
-    speechSynthesis.speak(u);
-  } catch { /* ignore */ }
-}
-
-export function stopSpeech() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-  duck(false);
-}
-
-// Speak like a game-show host. Resolves when finished (or after a safety timeout).
-export function say(text, { interrupt = true, rate = 1.05, pitch = 1.1, duckMusic = true } = {}) {
-  if (!settings.voice || !('speechSynthesis' in window)) return Promise.resolve();
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      if (duckMusic) duck(false);
-      resolve();
-    };
-    try {
-      if (interrupt) speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      if (!voice) voice = pickVoice();
-      if (voice) u.voice = voice;
-      u.rate = rate;
-      u.pitch = pitch;
-      u.volume = 1;
-      u.onstart = () => { if (duckMusic) duck(true); };
-      u.onend = finish;
-      u.onerror = finish;
-      speechSynthesis.speak(u);
-      setTimeout(finish, 1500 + text.length * 85);
-    } catch {
-      finish();
-    }
-  });
-}

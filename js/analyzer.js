@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 5;
+export const ANALYSIS_VERSION = 6;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -295,7 +295,7 @@ export async function analyze(buffer, onProgress = () => {}) {
   const beatVals = cands.filter((c) => !c.sub && c.loud).map((c) => c.v);
 
   const DIFFS = {
-    easy:   { lanes: 3, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0 },
+    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0 },
     normal: { lanes: 4, beatP: 0.2, subP: 0.8, gap: 0.24, chordP: 2.0 },
     hard:   { lanes: 4, beatP: 0.08, subP: 0.45, gap: 0.15, chordP: 0.93 },
   };
