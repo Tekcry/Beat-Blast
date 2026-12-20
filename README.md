@@ -28,15 +28,18 @@ The game listens to each song, finds the beat and makes the notes by itself. Any
 ### Option 1: on the device (best)
 On the song screen, tap **➕ Add songs** and pick music files (or drag them onto the window on a computer). Each song is scanned for its beat straight away (the card shows ⏳ Getting ready… for a few seconds), so it starts quickly when played. The songs are saved in that browser on that device only. They are never uploaded. Remove one by opening it and tapping **Remove this song**.
 
-### Option 2: in this repo (shared on every device)
-1. Put the files in the `music/` folder.
-2. List them in `music/songs.json`:
-   ```json
-   [
-     { "file": "my-song.mp3", "title": "My Song", "artist": "The Band", "emoji": "🎸" }
-   ]
-   ```
-3. They appear under **📀 Song Library**.
+### Option 2: upload to this repo (shows on every device)
+1. On GitHub, open the `music` folder, then **Add file → Upload files**.
+2. Drag in the music files and click **Commit changes**.
+3. Wait about a minute for the site to update, then open the song screen. The songs appear under **📀 Song Library** automatically.
+
+Name files like `Artist - Song Title.mp3` and the game shows the artist and title. To set a different title, artist or emoji, add the file to `music/songs.json` (optional):
+```json
+[
+  { "file": "my-song.mp3", "title": "My Song", "artist": "The Band", "emoji": "🎸" }
+]
+```
+To remove a song, delete its file from the `music` folder.
 
 ⚠️ This repo is public, so anything in `music/` can be downloaded by anyone. Only put music here that you are allowed to share. For your own purchased music, use Option 1.
 
