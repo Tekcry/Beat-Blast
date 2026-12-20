@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Beat Blast! The Rhythm Game Show</title>
+<meta name="description" content="A rhythm game show for kids. Pick a song and hit the buttons on the beat!">
+<meta name="theme-color" content="#1a0533">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Beat Blast">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage" aria-hidden="true">
+  <div class="spot spot-l"></div>
+  <div class="spot spot-r"></div>
+  <div class="spot spot-c"></div>
+  <div class="floor"></div>
+</div>
+<div id="flash" aria-hidden="true"></div>
+
+<main>
+  <!-- TITLE -->
+  <section id="screen-title" class="screen active">
+    <div class="sign" id="title-sign">
+      <div class="sign-top">★ LIVE FROM YOUR LOUNGE ROOM ★</div>
+      <h1 class="logo"><span>BEAT</span><span>BLAST!</span></h1>
+      <div class="sign-sub">The Rhythm Game Show</div>
+    </div>
+    <button class="btn btn-big btn-gold pulse" id="btn-start">▶ PRESS START</button>
+    <p class="fineprint">Made for fun at home · Not for commercial use · Turn your sound up! 🔊</p>
+  </section>
+
+  <!-- CONTESTANT -->
+  <section id="screen-contestant" class="screen">
+    <h2 class="screen-title">Who's our next contestant?</h2>
+    <div class="panel">
+      <label class="lbl" for="name-input">Your name</label>
+      <input id="name-input" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Type your name">
+      <div class="lbl">Pick your buddy</div>
+      <div class="avatars" id="avatars"></div>
+      <button class="btn btn-big btn-gold" id="btn-contestant-ok">That's me! ➜</button>
+    </div>
+  </section>
+
+  <!-- SONG SELECT -->
+  <section id="screen-songs" class="screen">
+    <header class="topbar">
+      <button class="chip" id="chip-contestant" aria-label="Change contestant"><span id="chip-avatar"></span><span id="chip-name"></span></button>
+      <h2 class="screen-title small">Pick a song!</h2>
+      <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙️</button>
+    </header>
+    <div class="song-scroll">
+      <div class="song-group" id="group-mine"><h3>⭐ My Songs</h3><div class="song-grid" id="grid-mine"></div></div>
+      <div class="song-group hidden" id="group-library"><h3>📀 Song Library</h3><div class="song-grid" id="grid-library"></div></div>
+      <div class="song-group"><h3>🎵 Practice Tracks</h3><div class="song-grid" id="grid-demo"></div></div>
+    </div>
+    <input type="file" id="file-input" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple hidden>
+  </section>
+
+  <!-- LOADING -->
+  <section id="screen-loading" class="screen">
+    <div class="record"><div class="record-label">🎵</div></div>
+    <h2 class="screen-title" id="loading-title">The judges are listening…</h2>
+    <div class="progress"><div class="progress-fill" id="loading-fill"></div></div>
+    <p class="loading-tip" id="loading-tip"></p>
+  </section>
+
+  <!-- GAME -->
+  <section id="screen-game" class="screen">
+    <canvas id="game-canvas"></canvas>
+    <div class="lightbar" id="lightbar"></div>
+    <div class="hud">
+      <div class="scoreboard"><div class="sb-label">SCORE</div><div class="sb-digits" id="hud-score">0</div></div>
+      <div class="hud-mid">
+        <div class="hud-title" id="hud-title"></div>
+        <div class="songbar"><div id="hud-progress"></div></div>
+        <div class="hype"><span class="hype-label">👏 CROWD</span><div class="hype-meter"><div class="hype-fill" id="hype-fill"></div></div></div>
+      </div>
+      <button class="icon-btn" id="btn-pause" aria-label="Pause">⏸</button>
+    </div>
+    <div class="combo" id="combo"><div class="combo-num" id="combo-num">0</div><div class="combo-lbl">STREAK</div><div class="mult" id="mult"></div></div>
+    <div class="rating" id="rating"></div>
+    <div class="banner" id="banner"></div>
+    <div class="countdown" id="countdown"></div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="screen-results" class="screen">
+    <h2 class="screen-title" id="res-heading">And the results are in…</h2>
+    <div class="panel results-panel">
+      <div class="res-contestant" id="res-contestant"></div>
+      <div class="stars" id="res-stars"></div>
+      <div class="res-title" id="res-title"></div>
+      <div class="scoreboard big"><div class="sb-label">FINAL SCORE</div><div class="sb-digits" id="res-score">0</div></div>
+      <div class="record-banner hidden" id="res-record">🏆 NEW RECORD! 🏆</div>
+      <div class="res-stats" id="res-stats"></div>
+      <div class="res-buttons">
+        <button class="btn btn-gold" id="btn-again">🔁 Play Again</button>
+        <button class="btn btn-pink" id="btn-pick">🎵 New Song</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<!-- PLAY MODAL -->
+<div class="modal hidden" id="modal-play">
+  <div class="modal-card">
+    <div class="mp-emoji" id="mp-emoji"></div>
+    <div class="mp-title" id="mp-title"></div>
+    <div class="mp-artist" id="mp-artist"></div>
+    <div class="lbl">How tricky?</div>
+    <div class="diffs">
+      <button class="diff" data-diff="easy"><span class="diff-emoji">🐢</span><b>Easy</b><small>3 buttons</small><span class="diff-best"></span></button>
+      <button class="diff" data-diff="normal"><span class="diff-emoji">🐰</span><b>Medium</b><small>4 buttons</small><span class="diff-best"></span></button>
+      <button class="diff" data-diff="hard"><span class="diff-emoji">🚀</span><b>Hard</b><small>4 buttons, lots of notes</small><span class="diff-best"></span></button>
+    </div>
+    <button class="btn btn-big btn-gold" id="btn-play">PLAY! ▶</button>
+    <div class="mp-foot">
+      <button class="link-btn" id="btn-close-play">← Back</button>
+      <button class="link-btn danger hidden" id="btn-delete-song">Remove this song</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAUSE MODAL -->
+<div class="modal hidden" id="modal-pause">
+  <div class="modal-card">
+    <div class="mp-emoji">⏸</div>
+    <div class="mp-title">Commercial break!</div>
+    <div class="pause-buttons">
+      <button class="btn btn-big btn-gold" id="btn-resume">▶ Keep playing</button>
+      <button class="btn btn-pink" id="btn-restart">🔁 Start again</button>
+      <button class="btn btn-plain" id="btn-quit">🎵 Pick another song</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal hidden" id="modal-settings">
+  <div class="modal-card settings">
+    <div class="mp-title">⚙️ Settings</div>
+    <label class="row"><span>🎵 Music volume</span><input type="range" id="set-music" min="0" max="1" step="0.05"></label>
+    <label class="row"><span>🔔 Sound effects</span><input type="range" id="set-sfx" min="0" max="1" step="0.05"></label>
+    <label class="row"><span>🎤 Announcer voice</span><input type="checkbox" id="set-voice" class="toggle"></label>
+    <label class="row"><span>✨ Hit sounds</span><input type="checkbox" id="set-hits" class="toggle"></label>
+    <div class="row"><span>🏃 Note speed</span>
+      <div class="speeds">
+        <button class="speed" data-speed="slow">Slow</button>
+        <button class="speed" data-speed="normal">Normal</button>
+        <button class="speed" data-speed="fast">Fast</button>
+      </div>
+    </div>
+    <label class="row col"><span>🔈 Sound delay <b id="set-delay-val"></b></span>
+      <input type="range" id="set-delay" min="-100" max="400" step="10">
+      <small>Grown-ups: raise this if taps feel late on Bluetooth speakers or headphones.</small>
+    </label>
+    <button class="btn btn-gold" id="btn-settings-done">Done</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
