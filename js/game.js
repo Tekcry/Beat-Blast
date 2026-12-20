@@ -186,12 +186,14 @@ export class Game {
     this.canvas.width = Math.round(r.width * this.dpr);
     this.canvas.height = Math.round(r.height * this.dpr);
     const lanes = this.lanes || 4;
-    this.laneW = Math.min(this.W / lanes, 250);
+    // Squares are as wide as their column. Column width is capped by screen height so the
+    // squares stay a sensible size and never run into each other on wide screens.
+    this.laneW = Math.min(this.W / lanes, this.H * 0.16);
     this.x0 = (this.W - this.laneW * lanes) / 2;
-    this.pad = Math.min(this.laneW * 0.8, this.H * 0.12);       // target outline size
+    this.pad = this.laneW;                                       // target outline: full column width
     this.noteS = this.pad;                                       // notes fill the outline exactly
     this.noteR = this.noteS / 2;
-    this.hitY = this.H - this.pad / 2 - Math.max(14, this.laneW * 0.08);
+    this.hitY = this.H - this.pad / 2 - Math.max(10, this.H * 0.02);
     this.els.rating.style.top = Math.max(150, this.hitY - this.pad * 1.45) + 'px';
     if (this.notes) this.buildSprites();
   }
@@ -208,7 +210,7 @@ export class Game {
     const g = c.getContext('2d');
     g.scale(d, d);
     const cx = S / 2, cy = S / 2;
-    const rad = size * 0.1;
+    const rad = size * 0.06;
     if (mode === 'note') {
       g.shadowColor = shade(col, 0.35);
       g.shadowBlur = size * 0.35;
