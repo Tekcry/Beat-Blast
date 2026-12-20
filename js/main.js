@@ -64,6 +64,8 @@ FX.bulbify($('#title-sign'), 30);
 
 $('#btn-start').addEventListener('click', async () => {
   A.unlock();
+  // Android home-screen installs can lock to upright; other browsers ignore this.
+  try { screen.orientation.lock('portrait').catch(() => {}); } catch { /* not supported */ }
   A.sfx.fanfare();
   A.sfx.applause(3.2, 1);
   FX.cannons(50);
@@ -365,6 +367,11 @@ $('#btn-quit').addEventListener('click', async () => {
   await A.resume();
   openSongs();
 });
+
+// Upright only: pause if a phone/tablet is turned sideways (the "Turn me upright" screen shows).
+const sideways = matchMedia('(orientation: landscape) and (pointer: coarse)');
+const onSideways = () => { if (sideways.matches && game.running && !game.paused) pauseGame(); };
+if (sideways.addEventListener) sideways.addEventListener('change', onSideways); else sideways.addListener(onSideways);
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.running && !game.paused) pauseGame();

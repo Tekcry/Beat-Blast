@@ -8,6 +8,8 @@ Made for fun at home. Not for commercial use.
 
 ## How to play
 
+- Upright (portrait) only. The 4 columns fill the width of the screen. Turn a phone or tablet sideways and the game pauses and asks to be turned back upright. On a computer it plays in a tall window in the middle of the screen.
+
 - Notes fall down the lanes. Tap the matching circle when a note reaches it.
 - **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.

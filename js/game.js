@@ -179,16 +179,15 @@ export class Game {
 
   // ------------------------------------------------------------ layout
   resize() {
-    const r = this.canvas.getBoundingClientRect();
+    // layout size (ignores the screen's slide-in animation scale)
     this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.W = r.width;
-    this.H = r.height;
-    this.canvas.width = Math.round(r.width * this.dpr);
-    this.canvas.height = Math.round(r.height * this.dpr);
+    this.W = this.canvas.clientWidth;
+    this.H = this.canvas.clientHeight;
+    this.canvas.width = Math.round(this.W * this.dpr);
+    this.canvas.height = Math.round(this.H * this.dpr);
     const lanes = this.lanes || 4;
-    // Squares are as wide as their column. Column width is capped by screen height so the
-    // squares stay a sensible size and never run into each other on wide screens.
-    this.laneW = Math.min(this.W / lanes, this.H * 0.16);
+    // Upright game: 4 columns fill the width, squares are as wide as their column.
+    this.laneW = this.W / lanes;
     this.x0 = (this.W - this.laneW * lanes) / 2;
     this.pad = this.laneW;                                       // target outline: full column width
     this.noteS = this.pad;                                       // notes fill the outline exactly
@@ -272,7 +271,7 @@ export class Game {
     if (!this.running || this.paused) return;
     e.preventDefault();
     const r = this.canvas.getBoundingClientRect();
-    const x = e.clientX - r.left;
+    const x = (e.clientX - r.left) * (this.W / (r.width || 1));
     const lane = Math.max(0, Math.min(this.lanes - 1, Math.floor((x - this.x0) / this.laneW)));
     this.pointerLanes.set(e.pointerId, lane);
     this.press(lane, e.timeStamp);
@@ -563,7 +562,8 @@ export class Game {
       g.globalAlpha = 1;
     }
 
-    const speed = (hitY + noteS) / this.approach;
+    // fast enough that squares in the same column (at least 0.3s apart) never overlap
+    const speed = Math.max((hitY + noteS) / this.approach, noteS * 3.6);
 
     // target outlines
     for (let l = 0; l < lanes; l++) {
