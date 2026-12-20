@@ -47,10 +47,9 @@
       <button class="icon-btn" id="btn-settings" aria-label="Settings">⚙️</button>
     </header>
     <div class="song-scroll">
-      <div class="song-group" id="group-mine"><h3>⭐ My Songs</h3><div class="song-grid" id="grid-mine"></div></div>
-      <div class="song-group hidden" id="group-library"><h3>📀 Song Library</h3><div class="song-grid" id="grid-library"></div></div>
+      <div class="song-grid" id="grid-songs"></div>
+      <div class="no-songs hidden" id="no-songs">🎵 No songs yet!<small>Grown-ups: upload music files to the <b>music</b> folder of this game on GitHub.</small></div>
     </div>
-    <input type="file" id="file-input" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple hidden>
   </section>
 
   <!-- LOADING -->
@@ -117,7 +116,6 @@
     </div>
     <div class="mp-foot">
       <button class="link-btn" id="btn-close-play">← Back</button>
-      <button class="link-btn danger hidden" id="btn-delete-song">Remove this song</button>
     </div>
   </div>
 </div>

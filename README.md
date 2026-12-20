@@ -23,17 +23,13 @@ Made for fun at home. Not for commercial use.
 - Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). All use the same 4 buttons.
 - Press `Esc` or ⏸ to pause.
 
-## Adding real music
+## Adding music
 
-The game listens to each song, finds the beat and makes the notes by itself. Any MP3, M4A, WAV, OGG or FLAC works.
+The game listens to each song, finds the beat and makes the notes by itself. MP3, M4A, AAC, WAV, OGG, FLAC and OPUS all work.
 
-### Option 1: on the device (best)
-On the song screen, tap **➕ Add songs** and pick music files (or drag them onto the window on a computer). Each song is scanned for its beat straight away (the card shows ⏳ Getting ready… for a few seconds), so it starts quickly when played. The songs are saved in that browser on that device only. They are never uploaded. Remove one by opening it and tapping **Remove this song**.
-
-### Option 2: upload to this repo (shows on every device)
 1. On GitHub, open the `music` folder, then **Add file → Upload files**.
 2. Drag in the music files and click **Commit changes**.
-3. Wait about a minute for the site to update, then open the song screen. The songs appear under **📀 Song Library** automatically.
+3. Wait about a minute for the site to update, then open the song screen. The songs appear automatically.
 
 Name files like `Artist - Song Title.mp3` and the game shows the artist and title. To set a different title, artist or emoji, add the file to `music/songs.json` (optional):
 ```json
@@ -41,9 +37,9 @@ Name files like `Artist - Song Title.mp3` and the game shows the artist and titl
   { "file": "my-song.mp3", "title": "My Song", "artist": "The Band", "emoji": "🎸" }
 ]
 ```
-To remove a song, delete its file from the `music` folder.
+To remove a song, delete its file from the `music` folder. GitHub's website takes files up to 25 MB each.
 
-⚠️ This repo is public, so anything in `music/` can be downloaded by anyone. Only put music here that you are allowed to share. For your own purchased music, use Option 1.
+⚠️ This repo is public, so anything in `music/` can be downloaded by anyone. Only put music here that you are allowed to share.
 
 ## Settings (⚙️)
 Music and effects volume, hit sounds, note speed, and **Sound delay**. If taps feel late with Bluetooth speakers or headphones, raise Sound delay (try 150-250 ms).

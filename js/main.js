@@ -23,13 +23,12 @@ const TIPS = [
 
 const state = {
   diff: loadJSON('bb_diff', 'easy'),
-  songs: { mine: [], library: [] },
+  songs: [],
   selected: null,
   current: null,   // { song, buffer, analysis, diff }
   busy: false,
   previewId: null,
   previewToken: 0,
-  preparing: new Map(), // song id -> promise while a newly added song is being scanned
   resultsToken: 0,
 };
 
@@ -73,6 +72,8 @@ $('#btn-start').addEventListener('click', async () => {
   openSongs();
 });
 
+Lib.clearOldDeviceSongs();
+
 // ---------------------------------------------------------------- songs
 
 async function openSongs() {
@@ -81,12 +82,9 @@ async function openSongs() {
 }
 
 async function refreshSongs() {
-  const [mine, library] = await Promise.all([Lib.listMySongs(), Lib.listLibrary()]);
-  state.songs.mine = mine;
-  state.songs.library = library;
-  renderGrid($('#grid-mine'), mine, true);
-  renderGrid($('#grid-library'), library, false);
-  $('#group-library').classList.toggle('hidden', !library.length);
+  state.songs = await Lib.listLibrary();
+  renderGrid($('#grid-songs'), state.songs);
+  $('#no-songs').classList.toggle('hidden', state.songs.length > 0);
 }
 
 function starsHtml(n) {
@@ -95,7 +93,7 @@ function starsHtml(n) {
   return s;
 }
 
-function renderGrid(grid, songs, withAdd) {
+function renderGrid(grid, songs) {
   grid.innerHTML = '';
   songs.forEach((song, i) => {
     const b = document.createElement('div');
@@ -108,7 +106,7 @@ function renderGrid(grid, songs, withAdd) {
       <button class="sc-play">▶ PLAY</button>`;
     b.querySelector('.sc-emoji').textContent = song.emoji || '🎵';
     b.querySelector('.sc-title').textContent = song.title;
-    b.querySelector('.sc-artist').textContent = state.preparing.has(song.id) ? '⏳ Getting ready…' : (song.artist || '');
+    b.querySelector('.sc-artist').textContent = song.artist || '';
     b.addEventListener('click', (e) => {
       if (e.target.closest('.sc-play')) { e.stopPropagation(); openPlayModal(song); }
       else selectSong(song);
@@ -117,57 +115,8 @@ function renderGrid(grid, songs, withAdd) {
     grid.appendChild(b);
   });
   markCards();
-  if (withAdd) {
-    const add = document.createElement('button');
-    add.className = 'song-card add-card';
-    add.innerHTML = '<span class="sc-emoji">➕</span><span class="sc-info"><span class="sc-title">Add songs</span><span class="sc-artist">Pick music files from this device</span></span>';
-    add.addEventListener('click', () => $('#file-input').click());
-    grid.appendChild(add);
-  }
 }
 
-async function addFiles(files) {
-  const list = Array.from(files).filter((f) => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|oga|flac|opus|webm)$/i.test(f.name));
-  if (!list.length) { toast('Those files are not music files.'); return; }
-  const added = [];
-  for (const f of list) {
-    try { added.push(await Lib.addSongFile(f)); } catch (err) { console.error(err); }
-  }
-  added.forEach(queuePrepare);
-  toast(added.length ? `🎉 Added ${added.length} song${added.length > 1 ? 's' : ''}! Getting ready…` : 'Could not save those songs on this device.');
-  if (added.length) { A.sfx.correct(); A.sfx.applause(1.5, 0.6); }
-  await refreshSongs();
-}
-
-// Scan a newly added song straight away (one at a time) so its first play starts quickly.
-let prepChain = Promise.resolve();
-function queuePrepare(song) {
-  const job = prepChain.then(async () => {
-    const buf = await A.decode(await (await Lib.getSongBlob(song.id)).arrayBuffer());
-    const analysis = await analyze(buf);
-    await Lib.saveChart(song.id, analysis);
-  }).catch((err) => {
-    console.error(err);
-    toast(`😕 Couldn't read "${song.title}". Try a different file.`, 4000);
-  }).finally(() => {
-    state.preparing.delete(song.id);
-    if (state.screen === 'songs') refreshSongs();
-  });
-  prepChain = job;
-  state.preparing.set(song.id, job);
-}
-
-$('#file-input').addEventListener('change', async (e) => {
-  await addFiles(e.target.files);
-  e.target.value = '';
-});
-
-// drag & drop music anywhere on the song screen
-addEventListener('dragover', (e) => { e.preventDefault(); });
-addEventListener('drop', (e) => {
-  e.preventDefault();
-  if (state.screen === 'songs' && e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
-});
 
 // ---------------------------------------------------------------- play modal
 
@@ -177,9 +126,7 @@ const buffers = new Map(); // song id -> Promise<AudioBuffer> (a few recent ones
 function getBuffer(song) {
   if (!buffers.has(song.id)) {
     const p = (async () => {
-      const data = song.kind === 'mine'
-        ? await (await Lib.getSongBlob(song.id)).arrayBuffer()
-        : await fetch(song.url).then((r) => { if (!r.ok) throw new Error('Song file missing'); return r.arrayBuffer(); });
+      const data = await fetch(song.url).then((r) => { if (!r.ok) throw new Error('Song file missing'); return r.arrayBuffer(); });
       return A.decode(data);
     })();
     p.catch(() => buffers.delete(song.id));
@@ -240,7 +187,6 @@ function openPlayModal(song) {
     b.querySelector('.diff-best').innerHTML = best ? `${starsHtml(best.stars)}<em>${best.score.toLocaleString()}</em>` : '<em>Not played yet</em>';
     b.classList.toggle('on', b.dataset.diff === state.diff);
   });
-  $('#btn-delete-song').classList.toggle('hidden', song.kind !== 'mine');
   openModal('#modal-play');
 }
 
@@ -256,17 +202,6 @@ document.querySelectorAll('.diff').forEach((b) => {
 });
 
 $('#btn-close-play').addEventListener('click', () => closeModal('#modal-play'));
-$('#btn-delete-song').addEventListener('click', async () => {
-  const s = state.selected;
-  if (!s || s.kind !== 'mine') return;
-  if (!confirm(`Remove "${s.title}" from this device?`)) return;
-  if (state.previewId === s.id) { stopPreview(); state.previewId = null; }
-  buffers.delete(s.id);
-  await Lib.deleteSong(s.id);
-  closeModal('#modal-play');
-  toast('Song removed.');
-  refreshSongs();
-});
 
 // ---------------------------------------------------------------- loading + analysis
 
@@ -274,10 +209,6 @@ async function loadSong(song, onProgress) {
   if (state.current && state.current.song.id === song.id) return state.current;
   onProgress(0.05, 'Tuning the instruments…');
   const buffer = await getBuffer(song);
-  if (state.preparing.has(song.id)) {
-    onProgress(0.1, 'Almost ready…');
-    await state.preparing.get(song.id);
-  }
   let analysis = await Lib.getChart(song.id);
   if (!analysis || analysis.version !== ANALYSIS_VERSION || Math.abs(analysis.duration - buffer.duration) > 0.5) {
     onProgress(0.12, 'The judges are listening to the beat…');

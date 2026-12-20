@@ -365,6 +365,8 @@ body.party .bulb { animation-duration: 0.3s; }
 .sc-play:active { transform: translateY(4px); box-shadow: 0 1px 0 #a34a00; }
 .song-card.selected .sc-play { display: block; }
 .sc-stars .on, .stars .on { color: var(--gold); text-shadow: 0 0 8px rgba(255, 210, 63, 0.9), 0 2px 0 #a34a00; }
+.no-songs { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; margin-top: 30px; font-family: var(--display); font-size: 26px; color: var(--gold); }
+.no-songs small { font-family: var(--body); font-size: 16px; color: var(--white); opacity: 0.85; max-width: 300px; }
 .add-card { background: rgba(255, 255, 255, 0.06); border: 4px dashed rgba(255, 255, 255, 0.5); box-shadow: none; }
 
 /* ------------------------------------------------------------ modal */

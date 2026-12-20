@@ -1,6 +1,5 @@
 // Song storage.
-// - "My Songs": audio files added on this device, kept in the browser (IndexedDB). Never uploaded.
-// - "Song Library": files listed in music/songs.json in this repo.
+// - Songs: every audio file in this repo's music/ folder (plus optional details in music/songs.json).
 // - Charts (the notes made from a song) are cached so a song is only analysed once.
 // - High scores live in localStorage.
 import { loadJSON, saveJSON } from './settings.js';
@@ -46,36 +45,10 @@ function titleFromFile(name) {
   return { artist: '', title: base || 'My Song' };
 }
 
-export async function listMySongs() {
-  try {
-    const all = await run('songs', 'readonly', (s) => s.getAll());
-    return (all || [])
-      .sort((a, b) => a.added - b.added)
-      .map(({ id, title, artist, emoji }) => ({ id, title, artist, emoji, kind: 'mine' }));
-  } catch {
-    return [];
-  }
-}
-
-export async function addSongFile(file) {
-  const id = 'mine:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const { title, artist } = titleFromFile(file.name);
-  const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
-  const blob = file.slice(0, file.size, file.type);
-  await run('songs', 'readwrite', (s) => s.put({ id, title, artist, emoji, blob, added: Date.now() }));
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  return { id, title, artist, emoji, kind: 'mine' };
-}
-
-export async function getSongBlob(id) {
-  const rec = await run('songs', 'readonly', (s) => s.get(id));
-  if (!rec) throw new Error('Song not found');
-  return rec.blob;
-}
-
-export async function deleteSong(id) {
-  await run('songs', 'readwrite', (s) => s.delete(id));
-  await run('charts', 'readwrite', (s) => s.delete(id)).catch(() => {});
+// Songs used to be addable from the device. That option is gone, so free the space
+// any old copies were using (the charts cache is kept).
+export async function clearOldDeviceSongs() {
+  try { await run('songs', 'readwrite', (s) => s.clear()); } catch { /* nothing to clear */ }
 }
 
 export async function getChart(key) {

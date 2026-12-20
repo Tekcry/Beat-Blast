@@ -1,6 +1,6 @@
-# Song Library
+# Songs
 
-Upload music files to this folder and they appear in the game under **📀 Song Library** on every device. Nothing else to edit.
+Upload music files to this folder and they appear in the game's song list on every device. Nothing else to edit.
 
 1. **Add file → Upload files**, drag in the music, then **Commit changes**.
 2. Wait about a minute, then open the song screen.
@@ -16,4 +16,4 @@ Upload music files to this folder and they appear in the game under **📀 Song 
 - To remove a song, delete its file here.
 - GitHub's limit is 25 MB per file when uploading in the browser.
 
-This repo is public: anyone can download files in this folder. Only add music you are allowed to share. For your own music, use **➕ Add songs** in the game instead - those stay on the device.
+This repo is public: anyone can download files in this folder. Only add music you are allowed to share.
