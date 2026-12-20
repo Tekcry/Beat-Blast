@@ -16,7 +16,7 @@ const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!'
 const TIPS = [
   'Tap the buttons when the notes reach the circles!',
   'Keyboard players: use D F J K or the arrow keys.',
-  'Each coloured lane has its own square button - tap it when a note lands on it!',
+  'Each colour has its own square button - tap it when a square lands on it!',
   'Every 10 in a row makes your points bigger!',
   'Fill the CROWD meter for a BONUS ROUND with double points!',
   'Listen to the beat - the notes follow the music.',
@@ -30,6 +30,7 @@ const state = {
   selected: null,
   current: null,   // { song, buffer, analysis, diff }
   busy: false,
+  preparing: new Map(), // song id -> promise while a newly added song is being scanned
   resultsToken: 0,
 };
 
@@ -143,7 +144,8 @@ function renderGrid(grid, songs, withAdd) {
     b.innerHTML = `<span class="sc-emoji"></span><span class="sc-title"></span><span class="sc-artist"></span><span class="sc-stars">${starsHtml(Lib.bestStars(song.id))}</span>`;
     b.querySelector('.sc-emoji').textContent = song.emoji || '🎵';
     b.querySelector('.sc-title').textContent = song.title;
-    b.querySelector('.sc-artist').textContent = song.artist || '';
+    b.querySelector('.sc-artist').textContent = state.preparing.has(song.id) ? '⏳ Getting ready…' : (song.artist || '');
+    if (state.preparing.has(song.id)) b.classList.add('preparing');
     b.addEventListener('click', () => openPlayModal(song));
     grid.appendChild(b);
   });
@@ -159,13 +161,32 @@ function renderGrid(grid, songs, withAdd) {
 async function addFiles(files) {
   const list = Array.from(files).filter((f) => /^audio\//.test(f.type) || /\.(mp3|m4a|aac|wav|ogg|oga|flac|opus|webm)$/i.test(f.name));
   if (!list.length) { toast('Those files are not music files.'); return; }
-  let added = 0;
+  const added = [];
   for (const f of list) {
-    try { await Lib.addSongFile(f); added++; } catch (err) { console.error(err); }
+    try { added.push(await Lib.addSongFile(f)); } catch (err) { console.error(err); }
   }
-  toast(added ? `🎉 Added ${added} song${added > 1 ? 's' : ''}!` : 'Could not save those songs on this device.');
-  if (added) { A.sfx.correct(); A.sfx.applause(1.5, 0.6); }
+  added.forEach(queuePrepare);
+  toast(added.length ? `🎉 Added ${added.length} song${added.length > 1 ? 's' : ''}! Getting ready…` : 'Could not save those songs on this device.');
+  if (added.length) { A.sfx.correct(); A.sfx.applause(1.5, 0.6); }
   await refreshSongs();
+}
+
+// Scan a newly added song straight away (one at a time) so its first play starts quickly.
+let prepChain = Promise.resolve();
+function queuePrepare(song) {
+  const job = prepChain.then(async () => {
+    const buf = await A.decode(await (await Lib.getSongBlob(song.id)).arrayBuffer());
+    const analysis = await analyze(buf);
+    await Lib.saveChart(song.id, analysis);
+  }).catch((err) => {
+    console.error(err);
+    toast(`😕 Couldn't read "${song.title}". Try a different file.`, 4000);
+  }).finally(() => {
+    state.preparing.delete(song.id);
+    if (state.screen === 'songs') refreshSongs();
+  });
+  prepChain = job;
+  state.preparing.set(song.id, job);
 }
 
 $('#file-input').addEventListener('change', async (e) => {
@@ -237,6 +258,10 @@ async function loadSong(song, onProgress) {
     onProgress(0.08, 'Tuning the instruments…');
     buffer = await A.decode(data);
   }
+  if (state.preparing.has(song.id)) {
+    onProgress(0.1, 'Almost ready…');
+    await state.preparing.get(song.id);
+  }
   let analysis = await Lib.getChart(song.id);
   if (!analysis || analysis.version !== ANALYSIS_VERSION || Math.abs(analysis.duration - buffer.duration) > 0.5) {
     onProgress(0.12, 'The judges are listening to the beat…');
@@ -274,6 +299,7 @@ const game = new Game({
     banner: $('#banner'),
     countdown: $('#countdown'),
     lightbar: $('#lightbar'),
+    lives: $('#hud-lives'),
   },
   onFinish: (stats) => showResults(stats),
   onPauseRequest: () => pauseGame(),
@@ -366,7 +392,25 @@ async function showResults(stats) {
     <div class="st good"><b>${c.good}</b>Good</div>
     <div class="st miss"><b>${c.miss}</b>Miss</div>
     <div class="st wide"><b>🔥 ${stats.maxStreak}</b>Best streak</div>
-    <div class="st wide"><b>🎯 ${Math.round(stats.accuracy * 100)}%</b>Accuracy</div>`;
+    ${stats.failed
+      ? `<div class="st wide"><b>🏁 ${Math.round(stats.progress * 100)}%</b>Of the song</div>`
+      : `<div class="st wide"><b>🎯 ${Math.round(stats.accuracy * 100)}%</b>Accuracy</div>`}`;
+
+  if (stats.failed) {
+    // Ran out of lives: no stars, no record, quick friendly "try again".
+    $('#btn-again').textContent = '🔁 Try Again';
+    show('results');
+    $('#res-heading').textContent = '💔 Out of lives!';
+    await sleep(400);
+    if (!alive()) return;
+    panel.classList.remove('hidden-reveal');
+    $('#res-score').textContent = stats.score.toLocaleString();
+    $('#res-title').textContent = 'SO CLOSE!';
+    $('#res-title').className = 'res-title pop s1';
+    A.sfx.applause(2, 0.5);
+    return;
+  }
+  $('#btn-again').textContent = '🔁 Play Again';
   const isRecord = Lib.saveScore(song.id, diff, {
     score: stats.score, stars: stats.stars, name: state.contestant.name, avatar: state.contestant.avatar, date: Date.now(),
   });

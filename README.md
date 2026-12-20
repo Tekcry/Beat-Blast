@@ -1,6 +1,6 @@
 # 🎤 Beat Blast! The Rhythm Game Show
 
-A rhythm game for kids that feels like a TV game show. Four bright coloured lanes, each with a big square button. Pick a song, then tap the buttons as the square notes slide down to the beat. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
+A rhythm game for kids that feels like a TV game show. Four columns, each one plain bright colour with a big square button. Pick a song, then tap the buttons as the squares slide down to the beat. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
 
 Made for fun at home. Not for commercial use.
 
@@ -11,6 +11,7 @@ Made for fun at home. Not for commercial use.
 - Notes fall down the lanes. Tap the matching circle when a note reaches it.
 - **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.
+- You have 3 lives ❤️❤️❤️. Each miss loses one, and 10 hits in a row win one back (up to 3). Lose all 3 and the song stops: **Out of lives! So close!**
 - Every 10 in a row raises the points multiplier (up to x4).
 - Fill the 👏 **CROWD** meter to start a **BONUS ROUND** with double points for 10 seconds.
 - Streak milestones at 10, 25, 50, 75 and 100 set off cheers, airhorns and confetti. There is no voiceover.
@@ -23,7 +24,7 @@ Made for fun at home. Not for commercial use.
 The game listens to each song, finds the beat and makes the notes by itself. Any MP3, M4A, WAV, OGG or FLAC works.
 
 ### Option 1: on the device (best)
-On the song screen, tap **➕ Add songs** and pick music files (or drag them onto the window on a computer). The songs are saved in that browser on that device only. They are never uploaded. Remove one by opening it and tapping **Remove this song**.
+On the song screen, tap **➕ Add songs** and pick music files (or drag them onto the window on a computer). Each song is scanned for its beat straight away (the card shows ⏳ Getting ready… for a few seconds), so it starts quickly when played. The songs are saved in that browser on that device only. They are never uploaded. Remove one by opening it and tapping **Remove this song**.
 
 ### Option 2: in this repo (shared on every device)
 1. Put the files in the `music/` folder.

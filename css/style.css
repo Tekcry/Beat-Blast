@@ -440,6 +440,7 @@ body.party .bulb { animation-duration: 0.3s; }
   filter: drop-shadow(0 0 6px var(--gold));
   transition: background-position 0.05s;
 }
+#screen-game .lightbar { display: none; }
 .lightbar.alt { background-position: 12px 0; filter: drop-shadow(0 0 6px var(--pink)) hue-rotate(-60deg); }
 #screen-game.bonus .lightbar { animation: rainbow 0.6s linear infinite; }
 @keyframes rainbow { to { filter: drop-shadow(0 0 8px #fff) hue-rotate(360deg); } }
@@ -457,6 +458,12 @@ body.party .bulb { animation-duration: 0.3s; }
   pointer-events: none;
 }
 .hud .icon-btn { pointer-events: auto; }
+.hud-left { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lives { display: flex; gap: 3px; font-size: 24px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.lives span { transition: transform 0.25s, opacity 0.25s, filter 0.25s; }
+.lives span.off { opacity: 0.35; filter: grayscale(1); transform: scale(0.75); }
+.lives.hurt { animation: shake 0.4s; }
+.lives.gain { animation: boom 0.6s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .hud-mid { flex: 1; max-width: 420px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 0; }
 .hud-title { font: 700 16px var(--body); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 4px #000; }
 .songbar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
@@ -547,6 +554,7 @@ body.party .bulb { animation-duration: 0.3s; }
   opacity: 0;
   max-width: 96vw;
 }
+.banner.red { background: linear-gradient(#fff, #ff8fb4); box-shadow: 0 0 50px rgba(255, 45, 120, 1); }
 .banner.gold { background: linear-gradient(#fff6b0, var(--gold) 50%, var(--gold2)); box-shadow: 0 0 50px rgba(255, 210, 63, 1); }
 .banner.show { animation: bannerIn 2.2s cubic-bezier(0.2, 1.4, 0.4, 1) forwards; }
 @keyframes bannerIn {

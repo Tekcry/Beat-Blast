@@ -3,14 +3,14 @@ import * as A from './audio.js';
 import * as FX from './fx.js';
 import { settings } from './settings.js';
 
-// Four lanes, always: each its own bright colour with a square button.
+// Four columns, always: each one plain colour with a square button.
 const COLORS = ['#ff2d78', '#ffc414', '#1fe070', '#2f8bff'];
-const SHAPES = ['triangle', 'circle', 'diamond', 'star'];
 const KEYS = [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']];
-const KEY_LABEL = ['D', 'F', 'J', 'K'];
 const APPROACH = { slow: 2.3, normal: 1.8, fast: 1.35 };
 const DIFF_APPROACH = { easy: 1.15, normal: 1.0, hard: 0.85 };
 const WINDOW_SCALE = { easy: 1.35, normal: 1.15, hard: 1.0 };
+const MAX_LIVES = 3;   // misses allowed before the song stops
+const REGEN_HITS = 10; // hits in a row that win a life back
 const POINTS = { perfect: 100, great: 70, good: 40 };
 const RATING_TEXT = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', miss: 'MISS' };
 
@@ -21,31 +21,6 @@ const MILESTONES = {
   75: ['🌟 75 STREAK! INCREDIBLE!', 'Incredible!'],
   100: ['👑 100 STREAK! LEGENDARY!', 'Legendary!'],
 };
-
-function drawShape(g, shape, x, y, s) {
-  g.beginPath();
-  if (shape === 'triangle') {
-    g.moveTo(x, y - s);
-    g.lineTo(x + s * 0.95, y + s * 0.72);
-    g.lineTo(x - s * 0.95, y + s * 0.72);
-    g.closePath();
-  } else if (shape === 'circle') {
-    g.arc(x, y, s * 0.8, 0, Math.PI * 2);
-  } else if (shape === 'diamond') {
-    g.moveTo(x, y - s);
-    g.lineTo(x + s * 0.85, y);
-    g.lineTo(x, y + s);
-    g.lineTo(x - s * 0.85, y);
-    g.closePath();
-  } else {
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? s * 0.45 : s * 1.05;
-      const a = -Math.PI / 2 + (i * Math.PI) / 5;
-      g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r);
-    }
-    g.closePath();
-  }
-}
 
 function roundSq(g, x, y, size, r) {
   const h = size / 2;
@@ -127,6 +102,9 @@ export class Game {
     this.lastCount = null;
     this.pointerLanes = new Map();
     this.finished = false;
+    this.lives = MAX_LIVES;
+    this.regen = 0;
+    this.renderLives();
 
     this.els.title.textContent = title;
     this.els.combo.classList.remove('show');
@@ -220,59 +198,21 @@ export class Game {
 
   laneX(l) { return this.x0 + this.laneW * (l + 0.5); }
 
-  // Draws a chunky square button into a new canvas sprite.
-  squareSprite(size, col, shape, mode) {
+  // A plain square: one solid colour with a white edge so it shows on its lane.
+  squareSprite(size, col, mode) {
     const d = this.dpr;
-    const S = Math.ceil(size * 1.3);
+    const S = Math.ceil(size * 1.2);
     const c = document.createElement('canvas');
     c.width = c.height = S * d;
     const g = c.getContext('2d');
     g.scale(d, d);
     const cx = S / 2, cy = S / 2;
-    const rad = size * 0.2;
-    const lw = Math.max(3, size * 0.07);
-    if (mode === 'note') {
-      // drop shadow + chunky white border
-      g.fillStyle = 'rgba(20,0,40,0.55)';
-      roundSq(g, cx, cy + size * 0.07, size, rad); g.fill();
-      g.shadowColor = '#fff';
-      g.shadowBlur = size * 0.25;
-      g.fillStyle = '#fff';
-      roundSq(g, cx, cy, size, rad); g.fill();
-      g.shadowBlur = 0;
-      const grad = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
-      grad.addColorStop(0, shade(col, 0.45));
-      grad.addColorStop(0.5, col);
-      grad.addColorStop(1, shade(col, -0.25));
-      g.fillStyle = grad;
-      roundSq(g, cx, cy, size - lw * 2, rad * 0.75); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.45)';
-      roundSq(g, cx, cy - size * 0.24, size * 0.68, size * 0.1); g.fill();
-      g.lineWidth = Math.max(2, size * 0.06);
-      g.strokeStyle = 'rgba(40,0,60,0.6)';
-      drawShape(g, shape, cx, cy + size * 0.03, size * 0.24);
-      g.fillStyle = '#fff';
-      g.stroke(); g.fill();
-    } else {
-      const on = mode === 'on';
-      g.fillStyle = 'rgba(20,0,40,0.6)';
-      roundSq(g, cx, cy + size * 0.06, size, rad); g.fill();
-      g.shadowColor = col;
-      g.shadowBlur = size * (on ? 0.5 : 0.25);
-      const grad = g.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
-      grad.addColorStop(0, on ? shade(col, 0.6) : shade(col, 0.15));
-      grad.addColorStop(1, on ? col : shade(col, -0.45));
-      g.fillStyle = grad;
-      roundSq(g, cx, cy, size, rad); g.fill();
-      g.shadowBlur = 0;
-      g.lineWidth = lw;
-      g.strokeStyle = on ? '#fff' : shade(col, 0.55);
-      roundSq(g, cx, cy, size - lw, rad); g.stroke();
-      g.globalAlpha = on ? 1 : 0.75;
-      drawShape(g, shape, cx, cy - size * 0.04, size * 0.22);
-      g.fillStyle = '#fff';
-      g.fill();
-    }
+    const rad = size * 0.12;
+    const edge = Math.max(3, size * (mode === 'note' ? 0.08 : 0.06));
+    g.fillStyle = mode === 'on' ? '#ffffff' : '#ffffff';
+    roundSq(g, cx, cy, size, rad); g.fill();
+    g.fillStyle = mode === 'on' ? shade(col, 0.45) : col;
+    roundSq(g, cx, cy, size - edge * 2, rad * 0.7); g.fill();
     return { canvas: c, S };
   }
 
@@ -281,9 +221,9 @@ export class Game {
     this.padSprites = [];
     this.padOnSprites = [];
     for (let l = 0; l < this.lanes; l++) {
-      this.noteSprites.push(this.squareSprite(this.noteS, COLORS[l], SHAPES[l], 'note'));
-      this.padSprites.push(this.squareSprite(this.pad, COLORS[l], SHAPES[l], 'pad'));
-      this.padOnSprites.push(this.squareSprite(this.pad, COLORS[l], SHAPES[l], 'on'));
+      this.noteSprites.push(this.squareSprite(this.noteS, COLORS[l], 'note'));
+      this.padSprites.push(this.squareSprite(this.pad, COLORS[l], 'pad'));
+      this.padOnSprites.push(this.squareSprite(this.pad, COLORS[l], 'on'));
     }
   }
 
@@ -359,6 +299,12 @@ export class Game {
     this.counts[rating]++;
     this.streak++;
     this.maxStreak = Math.max(this.maxStreak, this.streak);
+    if (this.lives < MAX_LIVES && ++this.regen >= REGEN_HITS) {
+      this.lives++;
+      this.regen = 0;
+      this.renderLives('gain');
+      A.sfx.correct();
+    }
     const bonus = t < this.bonusUntil ? 2 : 1;
     this.score += POINTS[rating] * this.multiplier() * bonus;
     if (t >= this.bonusUntil) {
@@ -382,6 +328,7 @@ export class Game {
 
   miss(n) {
     n.judged = true;
+    if (this.finished) return;
     this.counts.miss++;
     if (this.streak >= 15) {
       A.sfx.aww();
@@ -392,7 +339,42 @@ export class Game {
     this.lastMilestone = 0;
     this.hype = Math.max(0, this.hype - 6);
     this.showRating('miss');
+    this.lives--;
+    this.regen = 0;
+    this.renderLives('hurt');
     this.updateHud();
+    if (this.lives <= 0) this.fail();
+  }
+
+  renderLives(fx) {
+    const el = this.els.lives;
+    el.innerHTML = '';
+    for (let i = 0; i < MAX_LIVES; i++) {
+      const h = document.createElement('span');
+      h.textContent = '❤️';
+      if (i >= this.lives) h.className = 'off';
+      el.appendChild(h);
+    }
+    el.className = 'lives';
+    if (fx) { void el.offsetWidth; el.className = 'lives ' + fx; }
+  }
+
+  // Out of lives: stop the song, buzzer, then show the "so close" results.
+  fail() {
+    if (this.finished) return;
+    this.finished = true;
+    const t = this.songTime();
+    const s = this.stats();
+    s.failed = true;
+    s.stars = 0;
+    s.progress = Math.max(0, Math.min(1, t / this.duration));
+    this.stop();
+    A.sfx.buzzer();
+    A.sfx.aww();
+    FX.flash('#ff2d78');
+    FX.shake();
+    this.showBanner('💔 OUT OF LIVES!', 'red');
+    setTimeout(() => this.onFinish(s), 1800);
   }
 
   multiplier() {
@@ -544,80 +526,30 @@ export class Game {
     const bonus = t < this.bonusUntil;
     const now = performance.now();
 
-    // four coloured lanes
+    // four columns, each one flat colour
     for (let l = 0; l < lanes; l++) {
-      const col = COLORS[l];
       const lx = x0 + l * laneW;
-      const lg = g.createLinearGradient(0, 0, 0, H);
-      lg.addColorStop(0, rgba(col, 0.5));
-      lg.addColorStop(0.6, rgba(col, 0.68));
-      lg.addColorStop(1, rgba(col, 0.88));
-      g.fillStyle = '#1a0436';
-      g.fillRect(lx, 0, laneW, H);
-      g.fillStyle = lg;
-      g.fillRect(lx, 0, laneW, H);
-      // flash when pressed
       const since = t - this.laneFlash[l];
-      const a = this.pressed[l] ? 0.5 : Math.max(0, 0.5 - since * 2.5);
-      if (a > 0.01) {
-        const fg = g.createLinearGradient(0, hitY, 0, 0);
-        fg.addColorStop(0, rgba('#ffffff', a));
-        fg.addColorStop(1, rgba('#ffffff', 0));
-        g.fillStyle = fg;
-        g.fillRect(lx, 0, laneW, hitY);
-      }
+      const lit = this.pressed[l] ? 1 : Math.max(0, 1 - since * 5);
+      g.fillStyle = shade(COLORS[l], -0.35 + 0.2 * lit);
+      g.fillRect(lx, 0, laneW + 0.5, H);
     }
-    // bonus round: rainbow shimmer over the lanes
     if (bonus) {
-      g.globalAlpha = 0.18;
+      g.globalAlpha = 0.15;
       g.fillStyle = `hsl(${(now / 5) % 360},100%,60%)`;
       g.fillRect(x0, 0, hwW, H);
       g.globalAlpha = 1;
     }
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    g.lineWidth = 3;
-    for (let l = 1; l < lanes; l++) {
-      g.beginPath(); g.moveTo(x0 + l * laneW, 0); g.lineTo(x0 + l * laneW, H); g.stroke();
-    }
-    // side rails
-    g.strokeStyle = bonus ? `hsl(${(now / 4) % 360},100%,65%)` : '#ffffff';
-    g.lineWidth = 5;
-    g.shadowColor = g.strokeStyle;
-    g.shadowBlur = 14;
-    g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0, H); g.moveTo(x0 + hwW, 0); g.lineTo(x0 + hwW, H); g.stroke();
-    g.shadowBlur = 0;
 
     const speed = (hitY + noteS) / this.approach;
 
-    // beat lines
-    g.lineWidth = 3;
-    for (let i = Math.max(0, this.beatIdx - 2); i < this.beats.length; i++) {
-      const b = this.beats[i];
-      const y = hitY - (b - t) * speed;
-      if (y < -10) break;
-      if (y > hitY) continue;
-      g.strokeStyle = `rgba(255,255,255,${0.08 + 0.2 * (y / hitY)})`;
-      g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + hwW, y); g.stroke();
-    }
-
-    // square buttons (pulse on the beat)
-    let pulse = 0;
-    const lb = this.beats[this.beatIdx - 1];
-    if (lb !== undefined) pulse = Math.exp(-(t - lb) * 10);
+    // square buttons
     for (let l = 0; l < lanes; l++) {
       const x = this.laneX(l);
       const on = this.pressed[l] || t - this.laneFlash[l] < 0.08;
       const sp = on ? this.padOnSprites[l] : this.padSprites[l];
-      const sc = (on ? 0.93 : 1) + pulse * 0.05;
-      const S = sp.S * sc;
-      g.drawImage(sp.canvas, x - S / 2, hitY - S / 2 + (on ? pad * 0.04 : 0), S, S);
-      if (!this._touch) {
-        g.fillStyle = 'rgba(255,255,255,0.9)';
-        g.font = `700 ${Math.round(pad * 0.16)}px Fredoka, sans-serif`;
-        g.textAlign = 'center';
-        g.textBaseline = 'middle';
-        g.fillText(KEY_LABEL[l], x, hitY + pad * 0.3);
-      }
+      const S = sp.S * (on ? 0.94 : 1);
+      g.drawImage(sp.canvas, x - S / 2, hitY - S / 2, S, S);
     }
 
     // square notes
