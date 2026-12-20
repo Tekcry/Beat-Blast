@@ -188,8 +188,8 @@ export class Game {
     const lanes = this.lanes || 4;
     this.laneW = Math.min(this.W / lanes, 250);
     this.x0 = (this.W - this.laneW * lanes) / 2;
-    this.pad = Math.min(this.laneW * 0.84, this.H * 0.19);      // square button size
-    this.noteS = Math.min(this.pad * 0.8, this.H * 0.115);      // square note size
+    this.pad = Math.min(this.laneW * 0.8, this.H * 0.12);       // target outline size
+    this.noteS = this.pad;                                       // notes fill the outline exactly
     this.noteR = this.noteS / 2;
     this.hitY = this.H - this.pad / 2 - Math.max(14, this.laneW * 0.08);
     this.els.rating.style.top = Math.max(150, this.hitY - this.pad * 1.45) + 'px';
@@ -198,21 +198,38 @@ export class Game {
 
   laneX(l) { return this.x0 + this.laneW * (l + 0.5); }
 
-  // A plain square: one solid colour with a white edge so it shows on its lane.
+  // note: a glowing disco-floor tile, no border.
+  // pad / on: just an outline where the tile should land (dark, or lit up when pressed).
   squareSprite(size, col, mode) {
     const d = this.dpr;
-    const S = Math.ceil(size * 1.2);
+    const S = Math.ceil(size * 1.6);
     const c = document.createElement('canvas');
     c.width = c.height = S * d;
     const g = c.getContext('2d');
     g.scale(d, d);
     const cx = S / 2, cy = S / 2;
-    const rad = size * 0.12;
-    const edge = Math.max(3, size * (mode === 'note' ? 0.08 : 0.06));
-    g.fillStyle = mode === 'on' ? '#ffffff' : '#ffffff';
-    roundSq(g, cx, cy, size, rad); g.fill();
-    g.fillStyle = mode === 'on' ? shade(col, 0.45) : col;
-    roundSq(g, cx, cy, size - edge * 2, rad * 0.7); g.fill();
+    const rad = size * 0.1;
+    if (mode === 'note') {
+      g.shadowColor = shade(col, 0.35);
+      g.shadowBlur = size * 0.35;
+      const grad = g.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.72);
+      grad.addColorStop(0, shade(col, 0.65));
+      grad.addColorStop(0.55, shade(col, 0.25));
+      grad.addColorStop(1, col);
+      g.fillStyle = grad;
+      roundSq(g, cx, cy, size, rad); g.fill();
+    } else {
+      const lw = Math.max(4, size * 0.07);
+      if (mode === 'on') {
+        g.shadowColor = '#ffffff';
+        g.shadowBlur = size * 0.3;
+        g.strokeStyle = shade(col, 0.75);
+      } else {
+        g.strokeStyle = shade(col, -0.62);
+      }
+      g.lineWidth = lw;
+      roundSq(g, cx, cy, size - lw, rad); g.stroke();
+    }
     return { canvas: c, S };
   }
 
@@ -526,12 +543,15 @@ export class Game {
     const bonus = t < this.bonusUntil;
     const now = performance.now();
 
-    // four columns, each one flat colour
+    // four columns, each one flat colour, flashing to the beat like a disco floor
+    const lastBeat = this.beats[this.beatIdx - 1];
+    const beatGlow = lastBeat !== undefined && t >= 0 ? Math.exp(-(t - lastBeat) * 5) : 0;
     for (let l = 0; l < lanes; l++) {
       const lx = x0 + l * laneW;
       const since = t - this.laneFlash[l];
       const lit = this.pressed[l] ? 1 : Math.max(0, 1 - since * 5);
-      g.fillStyle = shade(COLORS[l], -0.35 + 0.2 * lit);
+      const disco = ((this.beatIdx + l) % 2 === 0 ? 0.24 : 0.06) * beatGlow;
+      g.fillStyle = shade(COLORS[l], -0.42 + disco + 0.22 * lit);
       g.fillRect(lx, 0, laneW + 0.5, H);
     }
     if (bonus) {
@@ -543,13 +563,12 @@ export class Game {
 
     const speed = (hitY + noteS) / this.approach;
 
-    // square buttons
+    // target outlines
     for (let l = 0; l < lanes; l++) {
       const x = this.laneX(l);
-      const on = this.pressed[l] || t - this.laneFlash[l] < 0.08;
+      const on = this.pressed[l] || t - this.laneFlash[l] < 0.1;
       const sp = on ? this.padOnSprites[l] : this.padSprites[l];
-      const S = sp.S * (on ? 0.94 : 1);
-      g.drawImage(sp.canvas, x - S / 2, hitY - S / 2, S, S);
+      g.drawImage(sp.canvas, x - sp.S / 2, hitY - sp.S / 2, sp.S, sp.S);
     }
 
     // square notes
@@ -571,7 +590,7 @@ export class Game {
       const k = (now - e.t0) / 320;
       if (k >= 1) return false;
       g.globalAlpha = 1 - k;
-      g.strokeStyle = e.perfect ? '#fff' : e.col;
+      g.strokeStyle = e.perfect ? '#fff' : shade(e.col, 0.5);
       g.lineWidth = 8 * (1 - k) + 1;
       const size = pad * (1 + k * 0.6);
       roundSq(g, e.x, e.y, size, size * 0.2);
