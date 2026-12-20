@@ -1,6 +1,6 @@
 # 🎤 Beat Blast! The Rhythm Game Show
 
-A rhythm game for kids that feels like a TV game show. Four bright columns and a glowing synth line near the bottom that wiggles with the music. Pick a song, then tap right on each note as it crosses the line. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
+A rhythm game for kids that feels like a TV game show. Four bright columns and a glowing synth line near the bottom that wiggles with the music. Pick a song, then tap right on each note. Tap it as it crosses the line for the most points; tapping it before then is **EARLY** (fewer points, but not a miss). Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
 
 Made for fun at home. Not for commercial use.
 
@@ -16,7 +16,7 @@ Made for fun at home. Not for commercial use.
 - **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.
 - Notes come in three kinds:
-  - **Tap notes**: tap right on the note as it crosses the line.
+  - **Tap notes**: tap right on the note, best as it crosses the line.
   - **Hold notes** (a note with a tail): tap it, then keep your finger on until the tail has passed.
   - **Slide notes** (a tail that zig-zags between columns): tap it, then slide your finger along with it.
 - **No-fail mode** (on by default, in ⚙️ settings): missing notes never ends the song. Turn it off to play with 3 lives ❤️❤️❤️: each miss loses one, 10 hits in a row win one back, and losing all 3 stops the song.

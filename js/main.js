@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DIFF_NAMES = { easy: 'Easy', normal: 'Medium', hard: 'Hard' };
 const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!', 'SUPERSTAR!'];
 const TIPS = [
-  'Tap right on each note as it crosses the wiggly line!',
+  'Tap right on each note as it crosses the wiggly line! Too soon is EARLY.',
   'Long notes with a tail? Keep your finger on until the tail is gone.',
   'Zig-zag notes: hold on and slide your finger along with them!',
   'Keyboard players: use D F J K or the arrow keys.',
@@ -341,6 +341,7 @@ async function showResults(stats) {
     <div class="st perfect"><b>${c.perfect}</b>Perfect</div>
     <div class="st great"><b>${c.great}</b>Great</div>
     <div class="st good"><b>${c.good}</b>Good</div>
+    <div class="st early"><b>${c.early || 0}</b>Early</div>
     <div class="st miss"><b>${c.miss}</b>Miss</div>
     <div class="st wide"><b>🔥 ${stats.maxStreak}</b>Best streak</div>
     ${stats.failed

@@ -2,6 +2,7 @@
 import * as A from './audio.js';
 import * as FX from './fx.js';
 import { settings } from './settings.js';
+import { LANE_GAP } from './analyzer.js';
 
 // Four columns, always, each one plain colour. Notes are rectangles that are tapped
 // right on them as they cross the synth line. Hold notes have a tail to keep a finger
@@ -13,9 +14,9 @@ const DIFF_APPROACH = { easy: 1.15, normal: 1.0, hard: 0.85 };
 const WINDOW_SCALE = { easy: 1.35, normal: 1.15, hard: 1.0 };
 const MAX_LIVES = 3;   // misses allowed before the song stops
 const REGEN_HITS = 10; // hits in a row that win a life back
-const POINTS = { perfect: 100, great: 70, good: 40 };
-const RATING_TEXT = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', miss: 'MISS' };
-const NOTE_H = 0.5;        // note height, as a share of the column width
+const POINTS = { perfect: 100, great: 70, good: 40, early: 20 };
+const RATING_TEXT = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', early: 'EARLY!', miss: 'MISS' };
+const NOTE_H = 1.25;       // note height, as a share of the column width
 const HOLD_GRACE = 0.25;   // seconds a finger can slip off a hold before it breaks
 
 const MILESTONES = {
@@ -106,7 +107,7 @@ export class Game {
     this.shownScore = -1;
     this.streak = 0;
     this.maxStreak = 0;
-    this.counts = { perfect: 0, great: 0, good: 0, miss: 0 };
+    this.counts = { perfect: 0, great: 0, good: 0, early: 0, miss: 0 };
     this.hype = 0;
     this.bonusUntil = -1;
     this.lastMilestone = 0;
@@ -203,12 +204,12 @@ export class Game {
     // Upright game: 4 columns fill the width; notes are full-width rectangles.
     this.laneW = this.W / lanes;
     this.x0 = 0;
-    this.noteH = Math.max(36, this.laneW * NOTE_H);
-    this.tapSlack = this.noteH * 0.5 + 20;   // how far off the note a tap may land
+    this.noteH = Math.max(90, this.laneW * NOTE_H);
+    this.tapSlack = 14;   // how far off the note's edge a tap may land
     this.hitY = this.H - Math.max(80, this.H * 0.16);
-    this.els.rating.style.top = Math.max(150, this.hitY - this.noteH * 3.4) + 'px';
-    // fast enough that notes in the same column (at least 0.3s apart) never overlap
-    if (this.approach) this.speed = Math.max((this.hitY + this.noteH) / this.approach, this.noteH * 3.6);
+    this.els.rating.style.top = Math.max(150, this.hitY - this.laneW * 1.7) + 'px';
+    // fast enough that notes in the same column never overlap
+    if (this.approach) this.speed = Math.max((this.hitY + this.noteH) / this.approach, (this.noteH * 1.05) / LANE_GAP);
     if (this.notes) this.buildSprites();
   }
 
@@ -244,7 +245,7 @@ export class Game {
     grad.addColorStop(0.45, shade(col, 0.7));
     grad.addColorStop(1, col);
     g.fillStyle = grad;
-    roundRect(g, cx, cy, w - 2, h, h * 0.2); g.fill();
+    roundRect(g, cx, cy, w - 2, h, w * 0.12); g.fill();
     return { canvas: c, SW, SH };
   }
 
@@ -303,7 +304,8 @@ export class Game {
   }
 
   // A tap (y = where on screen) or key press (y = null) in a column.
-  // Taps only count when they land on the note itself.
+  // Taps count when they land right on a note: on time at the synth line scores
+  // most, tapping it before it gets there is EARLY (fewer points, but not a miss).
   press(lane, stamp, y) {
     if (!this.running || this.paused) return;
     let t = this.songTime();
@@ -314,34 +316,38 @@ export class Game {
     let i = this.laneIdx[lane];
     while (i < list.length && this.notes[list[i]].judged) i++;
     this.laneIdx[lane] = i;
-    let best = null, bestAd = Infinity;
-    for (let k = i; k < Math.min(list.length, i + 4); k++) {
+    if (y === null) {
+      // keyboard: timing only
+      for (let k = i; k < Math.min(list.length, i + 4); k++) {
+        const n = this.notes[list[k]];
+        if (n.judged) continue;
+        if (n.t - t > this.win.good) break;
+        if (Math.abs(t - n.t) <= this.win.good) { this.judge(n, t - n.t, t); return; }
+      }
+      return;
+    }
+    // touch: the lowest note under the finger
+    for (let k = i; k < list.length; k++) {
       const n = this.notes[list[k]];
       if (n.judged) continue;
-      const dt = t - n.t;
-      if (-dt > this.win.good) break;
-      if (Math.abs(dt) > this.win.good) continue;
-      if (y !== null) {
-        const ny = this.hitY - (n.t - t) * this.speed;
-        if (Math.abs(y - ny) > this.tapSlack) continue;
-      }
-      if (Math.abs(dt) < bestAd) { best = n; bestAd = Math.abs(dt); }
+      const ny = this.hitY - (n.t - t) * this.speed;
+      if (ny + this.noteH / 2 < 0) break;                 // off the top: none further up
+      if (Math.abs(y - ny) <= this.noteH / 2 + this.tapSlack) { this.judge(n, t - n.t, t, ny); return; }
     }
-    if (best) this.judge(best, t - best.t, t);
   }
 
   // ------------------------------------------------------------ scoring
-  judge(n, dt, t) {
+  judge(n, dt, t, y = this.hitY) {
     const ad = Math.abs(dt);
-    const rating = ad <= this.win.perfect ? 'perfect' : ad <= this.win.great ? 'great' : 'good';
+    const rating = ad <= this.win.perfect ? 'perfect' : ad <= this.win.great ? 'great' : ad <= this.win.good ? 'good' : 'early';
     n.judged = true;
     n.hit = true;
     if (n.path) { n.lost = 0; this.active.push(n); }
-    this.award(rating, t, this.laneX(n.lane), n.lane);
+    this.award(rating, t, this.laneX(n.lane), n.lane, undefined, rating === 'early' ? y : this.hitY);
   }
 
   // Points, streak, crowd meter and sparkle for a good hit (or a finished hold).
-  award(rating, t, x, lane, text) {
+  award(rating, t, x, lane, text, y = this.hitY) {
     this.counts[rating]++;
     this.streak++;
     this.maxStreak = Math.max(this.maxStreak, this.streak);
@@ -354,17 +360,17 @@ export class Game {
     const bonus = t < this.bonusUntil ? 2 : 1;
     this.score += POINTS[rating] * this.multiplier() * bonus;
     if (t >= this.bonusUntil) {
-      this.hype = Math.min(100, this.hype + { perfect: 3.2, great: 2.4, good: 1.4 }[rating]);
+      this.hype = Math.min(100, this.hype + { perfect: 3.2, great: 2.4, good: 1.4, early: 0.4 }[rating]);
       if (this.hype >= 100) this.startBonus(t);
     }
     this.showRating(rating, text);
     A.sfx.hit(lane, this.lanes, rating);
     const col = COLORS[lane];
     const now = performance.now();
-    this.effects.push({ x, y: this.hitY, col, t0: now, perfect: rating === 'perfect' });
-    this.ripples.push({ x, t0: now, a: rating === 'perfect' ? 1 : 0.7 });
-    const count = rating === 'perfect' ? 14 : 8;
-    for (let i = 0; i < count; i++) this.spark(x, this.hitY, rating === 'perfect' && i % 2 ? '#fff' : col);
+    this.effects.push({ x, y, col, t0: now, perfect: rating === 'perfect' });
+    if (rating !== 'early') this.ripples.push({ x, t0: now, a: rating === 'perfect' ? 1 : 0.7 });
+    const count = rating === 'perfect' ? 14 : rating === 'early' ? 5 : 8;
+    for (let i = 0; i < count; i++) this.spark(x, y, rating === 'perfect' && i % 2 ? '#fff' : col);
     this.checkMilestone();
     this.updateHud();
   }
@@ -380,6 +386,7 @@ export class Game {
     for (const n of this.active) {
       if (n.done) continue;
       if (t >= n.end) { this.finishLong(n, true, t); continue; }
+      if (t < n.t) { n.held = true; continue; }   // tapped early: holding starts at the line
       const fl = this.pathLane(n, t);
       const x = this.x0 + this.laneW * (fl + 0.5);
       const tol = this.laneW * (n.type === 'slide' ? 0.9 : 0.65);
@@ -543,7 +550,7 @@ export class Game {
   stats() {
     const total = this.notes.length + this.longCount || 1;
     const c = this.counts;
-    const acc = (c.perfect + c.great * 0.75 + c.good * 0.5) / total;
+    const acc = (c.perfect + c.great * 0.75 + c.good * 0.5 + c.early * 0.25) / total;
     const stars = acc >= 0.93 ? 5 : acc >= 0.82 ? 4 : acc >= 0.66 ? 3 : acc >= 0.45 ? 2 : 1;
     return { score: this.score, counts: { ...c }, maxStreak: this.maxStreak, accuracy: acc, stars, total: this.notes.length + this.longCount };
   }
@@ -679,7 +686,7 @@ export class Game {
       g.globalAlpha = 1 - k;
       g.strokeStyle = e.perfect ? '#fff' : shade(e.col, 0.5);
       g.lineWidth = 8 * (1 - k) + 1;
-      roundRect(g, e.x, e.y, laneW * (1 + k * 0.35), noteH * (1 + k * 1.2), noteH * 0.25);
+      roundRect(g, e.x, e.y, laneW * (1 + k * 0.35), noteH * (1 + k * 0.35), laneW * 0.15);
       g.stroke();
       return true;
     });
@@ -739,20 +746,21 @@ export class Game {
     // end cap
     const last = pts[pts.length - 1];
     const sp = this.noteSprites[Math.round(last.fl)];
+    const capH = sp.SH * ((laneW * 0.45) / noteH);
     g.globalAlpha *= 0.7;
-    g.drawImage(sp.canvas, X(last.fl) - sp.SW / 2, Y(last.t) - sp.SH / 4, sp.SW, sp.SH / 2);
+    g.drawImage(sp.canvas, X(last.fl) - sp.SW / 2, Y(last.t) - capH / 2, sp.SW, capH);
     // the note at the front: sits on the line, pulsing, while held
     g.globalAlpha = dead ? 0.3 : 1;
     const fl = pts[0].fl;
     const hs = this.noteSprites[Math.round(fl)];
-    const hy = holding ? hitY : headY;
+    const hy = holding ? Y(pts[0].t) : headY;
     if (holding) {
       const pulse = n.held ? 1 + 0.08 * Math.sin(performance.now() / 50) : 0.92;
       g.drawImage(hs.canvas, X(fl) - (hs.SW * pulse) / 2, hy - (hs.SH * pulse) / 2, hs.SW * pulse, hs.SH * pulse);
       if (n.held) {
         g.globalAlpha = 0.5;
         g.fillStyle = '#fff';
-        roundRect(g, X(fl), hy, laneW * 0.9, noteH * 0.8, noteH * 0.2);
+        roundRect(g, X(fl), hy, laneW * 0.9, noteH * 0.85, laneW * 0.15);
         g.fill();
       }
     } else if (!(n.judged && n.hit)) {
@@ -764,10 +772,10 @@ export class Game {
   // The hit line: a glowing synth waveform across all four columns, moving with the music.
   drawSynth(now) {
     const g = this.g;
-    const { W, hitY, noteH, laneW } = this;
+    const { W, hitY, laneW } = this;
     const wave = A.waveform();
     const N = 120;
-    const amp = noteH * 0.75;
+    const amp = laneW * 0.4;
     this.ripples = this.ripples.filter((r) => now - r.t0 < 450);
     const ys = new Float32Array(N + 1);
     for (let i = 0; i <= N; i++) {

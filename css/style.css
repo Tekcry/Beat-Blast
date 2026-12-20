@@ -578,6 +578,7 @@ body.party .bulb { animation-duration: 0.3s; }
 .rating.perfect { color: #fff; text-shadow: 0 0 6px #fff, 0 3px 0 var(--pink), 0 0 30px var(--gold); }
 .rating.great { color: var(--cyan); text-shadow: 0 3px 0 #0a4f7a, 0 0 20px var(--cyan); }
 .rating.good { color: var(--green); text-shadow: 0 3px 0 #0f5a2e; }
+.rating.early { color: #ffb347; text-shadow: 0 3px 0 #7a3a00; }
 .rating.miss { color: #ff8fa3; text-shadow: 0 3px 0 #6a0016; font-size: clamp(22px, 5cqw, 36px); }
 @keyframes rate {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(1.8); }
@@ -651,11 +652,11 @@ body.party .bulb { animation-duration: 0.3s; }
 .res-title.pop { animation: boom 0.7s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .res-title.s5 { color: var(--gold); }
 .record-banner { font-family: var(--display); font-size: 22px; padding: 6px 20px; border-radius: 999px; color: var(--ink); background: linear-gradient(90deg, var(--gold), #fff6b0, var(--gold)); animation: pulse 0.8s ease-in-out infinite; }
-.res-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
-.st { background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px 4px; text-align: center; font-size: 13px; display: flex; flex-direction: column; }
+.res-stats { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; width: 100%; }
+.st { background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px 4px; text-align: center; font-size: 12px; display: flex; flex-direction: column; grid-column: span 2; min-width: 0; }
 .st b { font-family: var(--display); font-weight: 400; font-size: 22px; }
-.st.perfect b { color: #fff; } .st.great b { color: var(--cyan); } .st.good b { color: var(--green); } .st.miss b { color: #ff8fa3; }
-.st.wide { grid-column: span 2; }
+.st.perfect b { color: #fff; } .st.great b { color: var(--cyan); } .st.good b { color: var(--green); } .st.miss b { color: #ff8fa3; } .st.early b { color: #ffb347; }
+.st.wide { grid-column: span 5; }
 .res-buttons { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 
 /* ------------------------------------------------------------ small screens */
@@ -674,7 +675,6 @@ body.party .bulb { animation-duration: 0.3s; }
   .icon-btn { width: 44px; height: 44px; font-size: 20px; }
   .hud-title { font-size: 13px; }
   .diff small { display: none; }
-  .res-stats { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

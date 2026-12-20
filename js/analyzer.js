@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 8;
+export const ANALYSIS_VERSION = 9;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -327,6 +327,15 @@ export async function analyze(buffer, onProgress = () => {}) {
       picked[pi].lane = Math.min(cfg.lanes - 1, Math.floor((rank / order.length) * cfg.lanes));
     });
     const notes = [];
+    const lastIn = new Array(cfg.lanes).fill(-10); // last note time in each column
+    // pick a column that has been free long enough (tall notes must not overlap)
+    const freeLane = (want, t, not = -1) => {
+      if (want !== not && t - lastIn[want] >= LANE_GAP) return want;
+      const opts = [];
+      for (let l = 0; l < cfg.lanes; l++) if (l !== not && t - lastIn[l] >= LANE_GAP) opts.push(l);
+      if (!opts.length) return -1;
+      return opts[Math.floor(rng() * opts.length)];
+    };
     for (let i = 0; i < picked.length; i++) {
       const p = picked[i];
       let lane = p.lane;
@@ -335,15 +344,16 @@ export async function analyze(buffer, onProgress = () => {}) {
       if (prev1 && prev2 && prev1.lane === lane && prev2.lane === lane) {
         lane = (lane + (rng() < 0.5 ? 1 : cfg.lanes - 1)) % cfg.lanes;
       }
-      if (prev1 && prev1.lane === lane && p.t - prev1.t < 0.3) {
-        lane = (lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes;
-      }
       const t = Math.round(p.t * 1000) / 1000;
+      lane = freeLane(lane, t);
+      if (lane < 0) continue;
       notes.push({ t, lane });
+      lastIn[lane] = t;
       const gapPrev = prev1 ? p.t - prev1.t : 9;
       const gapNext = picked[i + 1] ? picked[i + 1].t - p.t : 9;
       if (p.chord && gapPrev > 0.3 && gapNext > 0.3) {
-        notes.push({ t, lane: (lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes });
+        const l2 = freeLane((lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes, t, lane);
+        if (l2 >= 0) { notes.push({ t, lane: l2 }); lastIn[l2] = t; }
       }
     }
     charts[name] = { lanes: cfg.lanes, notes: addLongNotes(notes, cfg, rng, beatLen, duration) };
@@ -371,24 +381,33 @@ const SLIDE_SHAPES = [
   (l, k) => [1, 2, 0, 3, 0, 2][k % 6],                         // big zig-zag
 ];
 
+// Seconds between two notes in the same column.
+export const LANE_GAP = 0.45;
+
 function addLongNotes(notes, cfg, rng, beatLen, duration) {
   const range = (a) => a[0] + rng() * (a[a.length - 1] - a[0]);
   const out = [];
   let next = (notes[0] ? notes[0].t : 0) + range(cfg.every) + 2;
   let skipUntil = -1;
+  const lastIn = [-10, -10, -10, -10]; // last time each column was used
+  const keep = (n) => { out.push(n); lastIn[n.lane] = n.t; };
   for (let i = 0; i < notes.length; i++) {
     const nt = notes[i];
     if (nt.t <= skipUntil) continue;
+    // a column's first note after a long note must also be clear of its tail
+    if (nt.t - lastIn[nt.lane] < LANE_GAP) continue;
     const sameTime = (notes[i + 1] && notes[i + 1].t === nt.t) || (notes[i - 1] && notes[i - 1].t === nt.t);
-    if (nt.t < next || sameTime) { out.push(nt); continue; }
-    const slide = rng() < cfg.slideShare;
+    if (nt.t < next || sameTime) { keep(nt); continue; }
+    let shape = SLIDE_SHAPES[Math.floor(rng() * SLIDE_SHAPES.length)];
+    // a slide's first column must be free, or the head would overlap a note
+    if (nt.t - lastIn[shape(nt.lane, 0)] < LANE_GAP) shape = null;
+    const slide = shape && rng() < cfg.slideShare;
     const beatsLong = Math.round(range(slide ? cfg.slideBeats : cfg.holdBeats));
     const end = Math.round((nt.t + beatsLong * beatLen) * 1000) / 1000;
-    if (end > duration - 1.5) { out.push(nt); continue; }
+    if (end > duration - 1.5) { keep(nt); continue; }
     let path;
     if (slide) {
       const step = cfg.step[Math.floor(rng() * cfg.step.length)] * beatLen;
-      const shape = SLIDE_SHAPES[Math.floor(rng() * SLIDE_SHAPES.length)];
       const steps = Math.max(2, Math.round((end - nt.t) / step));
       path = [];
       for (let k = 0; k <= steps; k++) {
@@ -400,6 +419,8 @@ function addLongNotes(notes, cfg, rng, beatLen, duration) {
       path = [{ t: nt.t, lane: nt.lane }, { t: end, lane: nt.lane }];
     }
     out.push({ t: nt.t, lane: nt.lane, type: slide ? 'slide' : 'hold', end, path });
+    for (const q of path) lastIn[q.lane] = Math.max(lastIn[q.lane], q.t);
+    lastIn[path[path.length - 1].lane] = end;
     skipUntil = end + Math.max(0.35, beatLen * 0.75);
     next = end + range(cfg.every);
   }
