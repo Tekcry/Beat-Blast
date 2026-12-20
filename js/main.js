@@ -12,9 +12,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DIFF_NAMES = { easy: 'Easy', normal: 'Medium', hard: 'Hard' };
 const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!', 'SUPERSTAR!'];
 const TIPS = [
-  'Tap the buttons when the notes reach the circles!',
+  'Tap right on each note as it crosses the wiggly line!',
+  'Long notes with a tail? Keep your finger on until the tail is gone.',
+  'Zig-zag notes: hold on and slide your finger along with them!',
   'Keyboard players: use D F J K or the arrow keys.',
-  'Each colour has its own square button - tap it when a square lands on it!',
   'Every 10 in a row makes your points bigger!',
   'Fill the CROWD meter for a BONUS ROUND with double points!',
   'Listen to the beat - the notes follow the music.',
@@ -439,6 +440,7 @@ function syncSettingsUI() {
   $('#set-music').value = settings.musicVol;
   $('#set-sfx').value = settings.sfxVol;
   $('#set-hits').checked = settings.hitSounds;
+  $('#set-nofail').checked = settings.noFail;
   $('#set-delay').value = settings.delayMs;
   $('#set-delay-val').textContent = settings.delayMs + ' ms';
   document.querySelectorAll('.speed').forEach((b) => b.classList.toggle('on', b.dataset.speed === settings.speed));
@@ -449,6 +451,7 @@ $('#set-music').addEventListener('input', (e) => { settings.musicVol = +e.target
 $('#set-sfx').addEventListener('input', (e) => { settings.sfxVol = +e.target.value; A.applyVolumes(); });
 $('#set-sfx').addEventListener('change', () => A.sfx.ding());
 $('#set-hits').addEventListener('change', (e) => { settings.hitSounds = e.target.checked; });
+$('#set-nofail').addEventListener('change', (e) => { settings.noFail = e.target.checked; });
 $('#set-delay').addEventListener('input', (e) => {
   settings.delayMs = +e.target.value;
   $('#set-delay-val').textContent = settings.delayMs + ' ms';

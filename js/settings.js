@@ -7,6 +7,7 @@ const DEFAULTS = {
   hitSounds: true,   // little chime on each hit
   speed: 'normal',   // note speed: slow | normal | fast
   delayMs: 0,        // extra sound delay (Bluetooth speakers/headphones)
+  noFail: true,      // missing notes never ends the song
 };
 
 export const settings = { ...DEFAULTS };

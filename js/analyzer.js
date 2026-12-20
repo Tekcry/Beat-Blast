@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 7;
+export const ANALYSIS_VERSION = 8;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -251,6 +251,9 @@ export async function analyze(buffer, onProgress = () => {}) {
   }
 
   // ---- note charts
+  const gaps = [];
+  for (let i = 1; i < beats.length; i++) gaps.push(beats[i] - beats[i - 1]);
+  const beatLen = Math.min(1, Math.max(0.3, percentile(gaps, 0.5) || 0.6));
   const toFrame = (t) => Math.max(0, Math.min(n - 1, Math.round(((t - 0.003) * sr - N / 2) / HOP)));
   const peakNear = (t, r = 2) => {
     const c = toFrame(t);
@@ -295,9 +298,11 @@ export async function analyze(buffer, onProgress = () => {}) {
   const beatVals = cands.filter((c) => !c.sub && c.loud).map((c) => c.v);
 
   const DIFFS = {
-    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0 },
-    normal: { lanes: 4, beatP: 0.2, subP: 0.8, gap: 0.24, chordP: 2.0 },
-    hard:   { lanes: 4, beatP: 0.08, subP: 0.45, gap: 0.15, chordP: 0.93 },
+    // every: seconds between hold/slide notes (random within range)
+    // holdBeats / slideBeats: length range in beats; step: beats per zig-zag turn
+    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0, every: [5, 9], slideShare: 0.4, holdBeats: [2, 4], slideBeats: [4, 6], step: [1] },
+    normal: { lanes: 4, beatP: 0.2, subP: 0.8, gap: 0.24, chordP: 0.97, every: [4, 8], slideShare: 0.5, holdBeats: [2, 4], slideBeats: [3, 6], step: [1, 0.5] },
+    hard:   { lanes: 4, beatP: 0.08, subP: 0.45, gap: 0.15, chordP: 0.93, every: [3.5, 7], slideShare: 0.55, holdBeats: [1, 3], slideBeats: [3, 5], step: [0.5, 1] },
   };
 
   const charts = {};
@@ -341,7 +346,7 @@ export async function analyze(buffer, onProgress = () => {}) {
         notes.push({ t, lane: (lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes });
       }
     }
-    charts[name] = { lanes: cfg.lanes, notes };
+    charts[name] = { lanes: cfg.lanes, notes: addLongNotes(notes, cfg, rng, beatLen, duration) };
   }
   onProgress(1);
 
@@ -352,4 +357,51 @@ export async function analyze(buffer, onProgress = () => {}) {
     beats: beats.map((b) => Math.round(b * 1000) / 1000),
     charts,
   };
+}
+
+// Turn some notes into long ones, with gaps around them:
+//  - hold: keep a finger on it until the tail passes the line
+//  - slide: a hold that zig-zags between columns, the finger follows it
+// Path points are { t, lane }; a hold has two points in the same lane.
+const SLIDE_SHAPES = [
+  (l, k) => (k % 2 ? (l < 3 ? l + 1 : l - 1) : l),          // zig-zag between two columns
+  (l, k) => [0, 1, 2, 3, 2, 1][k % 6],                         // sweep right and back
+  (l, k) => [3, 2, 1, 0, 1, 2][k % 6],                         // sweep left and back
+  (l, k) => [0, 2, 1, 3][k % 4],                               // hop
+  (l, k) => [1, 2, 0, 3, 0, 2][k % 6],                         // big zig-zag
+];
+
+function addLongNotes(notes, cfg, rng, beatLen, duration) {
+  const range = (a) => a[0] + rng() * (a[a.length - 1] - a[0]);
+  const out = [];
+  let next = (notes[0] ? notes[0].t : 0) + range(cfg.every) + 2;
+  let skipUntil = -1;
+  for (let i = 0; i < notes.length; i++) {
+    const nt = notes[i];
+    if (nt.t <= skipUntil) continue;
+    const sameTime = (notes[i + 1] && notes[i + 1].t === nt.t) || (notes[i - 1] && notes[i - 1].t === nt.t);
+    if (nt.t < next || sameTime) { out.push(nt); continue; }
+    const slide = rng() < cfg.slideShare;
+    const beatsLong = Math.round(range(slide ? cfg.slideBeats : cfg.holdBeats));
+    const end = Math.round((nt.t + beatsLong * beatLen) * 1000) / 1000;
+    if (end > duration - 1.5) { out.push(nt); continue; }
+    let path;
+    if (slide) {
+      const step = cfg.step[Math.floor(rng() * cfg.step.length)] * beatLen;
+      const shape = SLIDE_SHAPES[Math.floor(rng() * SLIDE_SHAPES.length)];
+      const steps = Math.max(2, Math.round((end - nt.t) / step));
+      path = [];
+      for (let k = 0; k <= steps; k++) {
+        path.push({ t: Math.round((nt.t + (k * (end - nt.t)) / steps) * 1000) / 1000, lane: shape(nt.lane, k) });
+      }
+      // start where the shape starts, so the head is in its first column
+      nt.lane = path[0].lane;
+    } else {
+      path = [{ t: nt.t, lane: nt.lane }, { t: end, lane: nt.lane }];
+    }
+    out.push({ t: nt.t, lane: nt.lane, type: slide ? 'slide' : 'hold', end, path });
+    skipUntil = end + Math.max(0.35, beatLen * 0.75);
+    next = end + range(cfg.every);
+  }
+  return out;
 }

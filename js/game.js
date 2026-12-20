@@ -3,7 +3,9 @@ import * as A from './audio.js';
 import * as FX from './fx.js';
 import { settings } from './settings.js';
 
-// Four columns, always: each one plain colour with a square button.
+// Four columns, always, each one plain colour. Notes are rectangles that are tapped
+// right on them as they cross the synth line. Hold notes have a tail to keep a finger
+// on; slide notes are holds that zig-zag between columns.
 const COLORS = ['#ff2d78', '#ffc414', '#1fe070', '#2f8bff'];
 const KEYS = [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']];
 const APPROACH = { slow: 2.3, normal: 1.8, fast: 1.35 };
@@ -13,6 +15,8 @@ const MAX_LIVES = 3;   // misses allowed before the song stops
 const REGEN_HITS = 10; // hits in a row that win a life back
 const POINTS = { perfect: 100, great: 70, good: 40 };
 const RATING_TEXT = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', miss: 'MISS' };
+const NOTE_H = 0.5;        // note height, as a share of the column width
+const HOLD_GRACE = 0.25;   // seconds a finger can slip off a hold before it breaks
 
 const MILESTONES = {
   10: ['🔥 10 IN A ROW!', 'Ten in a row!'],
@@ -22,14 +26,16 @@ const MILESTONES = {
   100: ['👑 100 STREAK! LEGENDARY!', 'Legendary!'],
 };
 
-function roundSq(g, x, y, size, r) {
-  const h = size / 2;
+// rounded rectangle centred on x, y
+function roundRect(g, x, y, w, h, r) {
+  const hw = w / 2, hh = h / 2;
+  r = Math.min(r, hw, hh);
   g.beginPath();
-  g.moveTo(x - h + r, y - h);
-  g.arcTo(x + h, y - h, x + h, y + h, r);
-  g.arcTo(x + h, y + h, x - h, y + h, r);
-  g.arcTo(x - h, y + h, x - h, y - h, r);
-  g.arcTo(x - h, y - h, x + h, y - h, r);
+  g.moveTo(x - hw + r, y - hh);
+  g.arcTo(x + hw, y - hh, x + hw, y + hh, r);
+  g.arcTo(x + hw, y + hh, x - hw, y + hh, r);
+  g.arcTo(x - hw, y + hh, x - hw, y - hh, r);
+  g.arcTo(x - hw, y - hh, x + hw, y - hh, r);
   g.closePath();
 }
 
@@ -62,8 +68,10 @@ export class Game {
     this._onKeyUp = (e) => this.keyUp(e);
     this._onPointer = (e) => this.pointerDown(e);
     this._onPointerUp = (e) => this.pointerUp(e);
+    this._onPointerMove = (e) => this.pointerMove(e);
     this._onResize = () => this.resize();
     canvas.addEventListener('pointerdown', this._onPointer);
+    canvas.addEventListener('pointermove', this._onPointerMove);
     canvas.addEventListener('pointerup', this._onPointerUp);
     canvas.addEventListener('pointercancel', this._onPointerUp);
     addEventListener('resize', this._onResize);
@@ -77,7 +85,15 @@ export class Game {
     this.title = title;
     this.beats = beats || [];
     this.duration = buffer.duration;
-    this.notes = chart.notes.map((n) => ({ t: n.t, lane: n.lane, judged: false, hit: false }));
+    this.notes = chart.notes.map((n) => ({
+      t: n.t, lane: n.lane, type: n.type || 'tap', end: n.end ?? n.t, path: n.path || null,
+      judged: false, hit: false, done: false, broke: false, lost: 0, acc: 0, held: false,
+    }));
+    this.longCount = this.notes.filter((n) => n.path).length;
+    this.active = [];        // long notes being held right now
+    this.inputs = new Map(); // fingers / keys down: id -> { x, y }
+    this.ripples = [];       // bumps on the synth line
+    this.noFail = settings.noFail;
     this.laneNotes = Array.from({ length: this.lanes }, () => []);
     this.notes.forEach((n, i) => this.laneNotes[n.lane].push(i));
     this.laneIdx = new Array(this.lanes).fill(0);
@@ -94,13 +110,11 @@ export class Game {
     this.hype = 0;
     this.bonusUntil = -1;
     this.lastMilestone = 0;
-    this.pressed = new Array(this.lanes).fill(0);
     this.laneFlash = new Array(this.lanes).fill(-9);
     this.effects = [];
     this.sparks = [];
     this.beatIdx = 0;
     this.lastCount = null;
-    this.pointerLanes = new Map();
     this.finished = false;
     this.lives = MAX_LIVES;
     this.regen = 0;
@@ -115,7 +129,7 @@ export class Game {
     this.els.screen.classList.remove('bonus');
     this.updateHud(true);
     this.resize();
-    this.buildSprites();
+    this.lastT = null;
     this.render(-this.approach - 1);
   }
 
@@ -186,63 +200,56 @@ export class Game {
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
     const lanes = this.lanes || 4;
-    // Upright game: 4 columns fill the width, squares are as wide as their column.
+    // Upright game: 4 columns fill the width; notes are full-width rectangles.
     this.laneW = this.W / lanes;
-    this.x0 = (this.W - this.laneW * lanes) / 2;
-    this.pad = this.laneW;                                       // target outline: full column width
-    this.noteS = this.pad;                                       // notes fill the outline exactly
-    this.noteR = this.noteS / 2;
-    this.hitY = this.H - this.pad / 2 - Math.max(10, this.H * 0.02);
-    this.els.rating.style.top = Math.max(150, this.hitY - this.pad * 1.45) + 'px';
+    this.x0 = 0;
+    this.noteH = Math.max(36, this.laneW * NOTE_H);
+    this.tapSlack = this.noteH * 0.5 + 20;   // how far off the note a tap may land
+    this.hitY = this.H - Math.max(80, this.H * 0.16);
+    this.els.rating.style.top = Math.max(150, this.hitY - this.noteH * 3.4) + 'px';
+    // fast enough that notes in the same column (at least 0.3s apart) never overlap
+    if (this.approach) this.speed = Math.max((this.hitY + this.noteH) / this.approach, this.noteH * 3.6);
     if (this.notes) this.buildSprites();
   }
 
   laneX(l) { return this.x0 + this.laneW * (l + 0.5); }
+  laneOf(x) { return Math.max(0, Math.min(this.lanes - 1, Math.floor((x - this.x0) / this.laneW))); }
 
-  // note: a glowing disco-floor tile, no border.
-  // pad / on: just an outline where the tile should land (dark, or lit up when pressed).
-  squareSprite(size, col, mode) {
+  // Where a long note's path is at time t, as a (fractional) column number.
+  pathLane(n, t) {
+    const p = n.path;
+    if (t <= p[0].t) return p[0].lane;
+    for (let i = 1; i < p.length; i++) {
+      if (t <= p[i].t) {
+        const a = p[i - 1], b = p[i];
+        return a.lane + (b.lane - a.lane) * ((t - a.t) / (b.t - a.t || 1));
+      }
+    }
+    return p[p.length - 1].lane;
+  }
+
+  // A glowing light-bar rectangle, no border.
+  noteSprite(w, h, col) {
     const d = this.dpr;
-    const S = Math.ceil(size * 1.6);
+    const SW = Math.ceil(w + h), SH = Math.ceil(h * 2);
     const c = document.createElement('canvas');
-    c.width = c.height = S * d;
+    c.width = SW * d; c.height = SH * d;
     const g = c.getContext('2d');
     g.scale(d, d);
-    const cx = S / 2, cy = S / 2;
-    const rad = size * 0.06;
-    if (mode === 'note') {
-      g.shadowColor = shade(col, 0.35);
-      g.shadowBlur = size * 0.35;
-      const grad = g.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.72);
-      grad.addColorStop(0, shade(col, 0.65));
-      grad.addColorStop(0.55, shade(col, 0.25));
-      grad.addColorStop(1, col);
-      g.fillStyle = grad;
-      roundSq(g, cx, cy, size, rad); g.fill();
-    } else {
-      const lw = Math.max(4, size * 0.07);
-      if (mode === 'on') {
-        g.shadowColor = '#ffffff';
-        g.shadowBlur = size * 0.3;
-        g.strokeStyle = shade(col, 0.75);
-      } else {
-        g.strokeStyle = shade(col, -0.62);
-      }
-      g.lineWidth = lw;
-      roundSq(g, cx, cy, size - lw, rad); g.stroke();
-    }
-    return { canvas: c, S };
+    const cx = SW / 2, cy = SH / 2;
+    g.shadowColor = shade(col, 0.35);
+    g.shadowBlur = h * 0.45;
+    const grad = g.createLinearGradient(0, cy - h / 2, 0, cy + h / 2);
+    grad.addColorStop(0, shade(col, 0.35));
+    grad.addColorStop(0.45, shade(col, 0.7));
+    grad.addColorStop(1, col);
+    g.fillStyle = grad;
+    roundRect(g, cx, cy, w - 2, h, h * 0.2); g.fill();
+    return { canvas: c, SW, SH };
   }
 
   buildSprites() {
-    this.noteSprites = [];
-    this.padSprites = [];
-    this.padOnSprites = [];
-    for (let l = 0; l < this.lanes; l++) {
-      this.noteSprites.push(this.squareSprite(this.noteS, COLORS[l], 'note'));
-      this.padSprites.push(this.squareSprite(this.pad, COLORS[l], 'pad'));
-      this.padOnSprites.push(this.squareSprite(this.pad, COLORS[l], 'on'));
-    }
+    this.noteSprites = COLORS.map((col) => this.noteSprite(this.laneW, this.noteH, col));
   }
 
   // ------------------------------------------------------------ input
@@ -258,54 +265,69 @@ export class Game {
     if (lane < 0) return;
     e.preventDefault();
     if (e.repeat) return;
-    this.press(lane, e.timeStamp);
+    this.inputs.set('k' + lane, { x: this.laneX(lane), y: null });
+    this.press(lane, e.timeStamp, null);
   }
 
   keyUp(e) {
     const k = e.key.toLowerCase();
     const lane = KEYS.findIndex((ks) => ks.includes(k));
-    if (lane >= 0) this.pressed[lane] = 0;
+    if (lane >= 0) this.inputs.delete('k' + lane);
+  }
+
+  pointerPos(e) {
+    const r = this.canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (this.W / (r.width || 1)),
+      y: (e.clientY - r.top) * (this.H / (r.height || 1)),
+    };
   }
 
   pointerDown(e) {
     if (!this.running || this.paused) return;
     e.preventDefault();
-    const r = this.canvas.getBoundingClientRect();
-    const x = (e.clientX - r.left) * (this.W / (r.width || 1));
-    const lane = Math.max(0, Math.min(this.lanes - 1, Math.floor((x - this.x0) / this.laneW)));
-    this.pointerLanes.set(e.pointerId, lane);
-    this.press(lane, e.timeStamp);
+    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    const p = this.pointerPos(e);
+    this.inputs.set(e.pointerId, p);
+    this.press(this.laneOf(p.x), e.timeStamp, p.y);
+  }
+
+  pointerMove(e) {
+    const p = this.inputs.get(e.pointerId);
+    if (!p) return;
+    Object.assign(p, this.pointerPos(e));
   }
 
   pointerUp(e) {
-    const lane = this.pointerLanes.get(e.pointerId);
-    if (lane !== undefined) {
-      this.pressed[lane] = 0;
-      this.pointerLanes.delete(e.pointerId);
-    }
+    this.inputs.delete(e.pointerId);
   }
 
-  press(lane, stamp) {
+  // A tap (y = where on screen) or key press (y = null) in a column.
+  // Taps only count when they land on the note itself.
+  press(lane, stamp, y) {
     if (!this.running || this.paused) return;
     let t = this.songTime();
     const lag = stamp ? performance.now() - stamp : 0;
     if (lag > 0 && lag < 150) t -= lag / 1000;
-    this.pressed[lane] = 1;
     this.laneFlash[lane] = t;
     const list = this.laneNotes[lane];
     let i = this.laneIdx[lane];
     while (i < list.length && this.notes[list[i]].judged) i++;
     this.laneIdx[lane] = i;
-    for (let k = i; k < Math.min(list.length, i + 3); k++) {
+    let best = null, bestAd = Infinity;
+    for (let k = i; k < Math.min(list.length, i + 4); k++) {
       const n = this.notes[list[k]];
       if (n.judged) continue;
       const dt = t - n.t;
-      if (Math.abs(dt) <= this.win.good) {
-        this.judge(n, dt, t);
-        return;
+      if (-dt > this.win.good) break;
+      if (Math.abs(dt) > this.win.good) continue;
+      if (y !== null) {
+        const ny = this.hitY - (n.t - t) * this.speed;
+        if (Math.abs(y - ny) > this.tapSlack) continue;
       }
-      if (n.t - t > this.win.good) break;
+      if (Math.abs(dt) < bestAd) { best = n; bestAd = Math.abs(dt); }
     }
+    if (best) this.judge(best, t - best.t, t);
   }
 
   // ------------------------------------------------------------ scoring
@@ -314,10 +336,16 @@ export class Game {
     const rating = ad <= this.win.perfect ? 'perfect' : ad <= this.win.great ? 'great' : 'good';
     n.judged = true;
     n.hit = true;
+    if (n.path) { n.lost = 0; this.active.push(n); }
+    this.award(rating, t, this.laneX(n.lane), n.lane);
+  }
+
+  // Points, streak, crowd meter and sparkle for a good hit (or a finished hold).
+  award(rating, t, x, lane, text) {
     this.counts[rating]++;
     this.streak++;
     this.maxStreak = Math.max(this.maxStreak, this.streak);
-    if (this.lives < MAX_LIVES && ++this.regen >= REGEN_HITS) {
+    if (!this.noFail && this.lives < MAX_LIVES && ++this.regen >= REGEN_HITS) {
       this.lives++;
       this.regen = 0;
       this.renderLives('gain');
@@ -329,25 +357,74 @@ export class Game {
       this.hype = Math.min(100, this.hype + { perfect: 3.2, great: 2.4, good: 1.4 }[rating]);
       if (this.hype >= 100) this.startBonus(t);
     }
-    this.showRating(rating);
-    A.sfx.hit(n.lane, this.lanes, rating);
-    const x = this.laneX(n.lane);
-    const col = COLORS[n.lane];
-    this.effects.push({ x, y: this.hitY, col, t0: performance.now(), perfect: rating === 'perfect' });
+    this.showRating(rating, text);
+    A.sfx.hit(lane, this.lanes, rating);
+    const col = COLORS[lane];
+    const now = performance.now();
+    this.effects.push({ x, y: this.hitY, col, t0: now, perfect: rating === 'perfect' });
+    this.ripples.push({ x, t0: now, a: rating === 'perfect' ? 1 : 0.7 });
     const count = rating === 'perfect' ? 14 : 8;
-    for (let i = 0; i < count; i++) {
-      const a = -Math.PI * Math.random();
-      const s = 3 + Math.random() * 6;
-      this.sparks.push({ x, y: this.hitY, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col: rating === 'perfect' ? (i % 2 ? '#fff' : col) : col });
-    }
+    for (let i = 0; i < count; i++) this.spark(x, this.hitY, rating === 'perfect' && i % 2 ? '#fff' : col);
     this.checkMilestone();
     this.updateHud();
   }
 
-  miss(n) {
+  spark(x, y, col, power = 1) {
+    const a = -Math.PI * Math.random();
+    const s = (3 + Math.random() * 6) * power;
+    this.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
+  }
+
+  // Keep holds and slides going while a finger (or key) stays on them.
+  updateLong(t, dt) {
+    for (const n of this.active) {
+      if (n.done) continue;
+      if (t >= n.end) { this.finishLong(n, true, t); continue; }
+      const fl = this.pathLane(n, t);
+      const x = this.x0 + this.laneW * (fl + 0.5);
+      const tol = this.laneW * (n.type === 'slide' ? 0.9 : 0.65);
+      n.held = false;
+      for (const p of this.inputs.values()) {
+        if (Math.abs(p.x - x) <= tol) { n.held = true; break; }
+      }
+      if (n.held) {
+        n.lost = 0;
+        n.acc += dt;
+        while (n.acc >= 0.1) {
+          n.acc -= 0.1;
+          this.score += 10 * this.multiplier() * (t < this.bonusUntil ? 2 : 1);
+        }
+        if (Math.random() < 0.6) this.spark(x, this.hitY, Math.random() < 0.5 ? '#fff' : COLORS[Math.round(fl)], 0.7);
+      } else {
+        n.lost += dt;
+        if (n.lost > HOLD_GRACE) this.finishLong(n, n.end - t < 0.3, t);
+      }
+    }
+    this.active = this.active.filter((n) => !n.done);
+  }
+
+  finishLong(n, ok, t) {
+    n.done = true;
+    n.held = false;
+    if (ok) {
+      const x = this.x0 + this.laneW * (this.pathLane(n, n.end) + 0.5);
+      this.award('perfect', t, x, n.path[n.path.length - 1].lane, n.type === 'slide' ? 'SUPER SLIDE!' : 'NICE HOLD!');
+    } else {
+      n.broke = true;
+      this.miss(n, 'LET GO!');
+    }
+  }
+
+  miss(n, text) {
     n.judged = true;
     if (this.finished) return;
     this.counts.miss++;
+    if (n.path && !n.hit) {
+      // missed the start of a hold: its tail is gone too (counted, but costs no extra life)
+      n.done = true;
+      n.broke = true;
+      this.counts.miss++;
+    }
     if (this.streak >= 15) {
       A.sfx.aww();
     } else {
@@ -356,11 +433,12 @@ export class Game {
     this.streak = 0;
     this.lastMilestone = 0;
     this.hype = Math.max(0, this.hype - 6);
-    this.showRating('miss');
+    this.showRating('miss', text);
+    this.updateHud();
+    if (this.noFail) return;
     this.lives--;
     this.regen = 0;
     this.renderLives('hurt');
-    this.updateHud();
     if (this.lives <= 0) this.fail();
   }
 
@@ -373,8 +451,9 @@ export class Game {
       if (i >= this.lives) h.className = 'off';
       el.appendChild(h);
     }
-    el.className = 'lives';
-    if (fx) { void el.offsetWidth; el.className = 'lives ' + fx; }
+    const base = this.noFail ? 'lives hidden' : 'lives';
+    el.className = base;
+    if (fx) { void el.offsetWidth; el.className = base + ' ' + fx; }
   }
 
   // Out of lives: stop the song, buzzer, then show the "so close" results.
@@ -428,9 +507,9 @@ export class Game {
     this.els.combo.classList.add('boom');
   }
 
-  showRating(r) {
+  showRating(r, text) {
     const el = this.els.rating;
-    el.textContent = RATING_TEXT[r];
+    el.textContent = text || RATING_TEXT[r];
     el.className = 'rating';
     void el.offsetWidth;
     el.className = 'rating show ' + r;
@@ -462,17 +541,19 @@ export class Game {
   }
 
   stats() {
-    const total = this.notes.length || 1;
+    const total = this.notes.length + this.longCount || 1;
     const c = this.counts;
     const acc = (c.perfect + c.great * 0.75 + c.good * 0.5) / total;
     const stars = acc >= 0.93 ? 5 : acc >= 0.82 ? 4 : acc >= 0.66 ? 3 : acc >= 0.45 ? 2 : 1;
-    return { score: this.score, counts: { ...c }, maxStreak: this.maxStreak, accuracy: acc, stars, total: this.notes.length };
+    return { score: this.score, counts: { ...c }, maxStreak: this.maxStreak, accuracy: acc, stars, total: this.notes.length + this.longCount };
   }
 
   // ------------------------------------------------------------ frame
   frame() {
     if (this.paused) return;
     const t = this.songTime();
+    const dt = this.lastT === null ? 0 : Math.max(0, Math.min(0.1, t - this.lastT));
+    this.lastT = t;
 
     // countdown display
     if (t < 0) {
@@ -508,6 +589,8 @@ export class Game {
       this.laneIdx[l] = i;
     }
 
+    if (!this.finished) this.updateLong(t, dt);
+
     // stage lights pulse on the beat
     while (this.beatIdx < this.beats.length && this.beats[this.beatIdx] <= t) {
       this.beatIdx++;
@@ -535,14 +618,21 @@ export class Game {
     }
   }
 
+  laneColor(fl) { return COLORS[Math.max(0, Math.min(this.lanes - 1, Math.round(fl)))]; }
+
   render(t) {
     const g = this.g;
-    const { W, H, lanes, laneW, x0, hitY, noteS, pad } = this;
+    const { W, H, lanes, laneW, x0, hitY, noteH } = this;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     const hwW = laneW * lanes;
     const bonus = t < this.bonusUntil;
     const now = performance.now();
+    const speed = this.speed;
+
+    // which columns have a finger in them
+    const down = new Array(lanes).fill(false);
+    if (this.inputs) for (const p of this.inputs.values()) down[this.laneOf(p.x)] = true;
 
     // four columns, each one flat colour, flashing to the beat like a disco floor
     const lastBeat = this.beats[this.beatIdx - 1];
@@ -550,7 +640,7 @@ export class Game {
     for (let l = 0; l < lanes; l++) {
       const lx = x0 + l * laneW;
       const since = t - this.laneFlash[l];
-      const lit = this.pressed[l] ? 1 : Math.max(0, 1 - since * 5);
+      const lit = down[l] ? 0.6 : Math.max(0, 1 - since * 5);
       const disco = ((this.beatIdx + l) % 2 === 0 ? 0.24 : 0.06) * beatGlow;
       g.fillStyle = shade(COLORS[l], -0.42 + disco + 0.22 * lit);
       g.fillRect(lx, 0, laneW + 0.5, H);
@@ -561,41 +651,35 @@ export class Game {
       g.fillRect(x0, 0, hwW, H);
       g.globalAlpha = 1;
     }
+    // below the line is darker, so the line stands out
+    g.fillStyle = 'rgba(0,0,0,0.28)';
+    g.fillRect(x0, hitY, hwW, H - hitY);
 
-    // fast enough that squares in the same column (at least 0.3s apart) never overlap
-    const speed = Math.max((hitY + noteS) / this.approach, noteS * 3.6);
+    this.drawSynth(now);
 
-    // target outlines
-    for (let l = 0; l < lanes; l++) {
-      const x = this.laneX(l);
-      const on = this.pressed[l] || t - this.laneFlash[l] < 0.1;
-      const sp = on ? this.padOnSprites[l] : this.padSprites[l];
-      g.drawImage(sp.canvas, x - sp.S / 2, hitY - sp.S / 2, sp.S, sp.S);
-    }
-
-    // square notes
-    while (this.drawFrom < this.notes.length && this.notes[this.drawFrom].t < t - 1.5) this.drawFrom++;
+    // notes
+    while (this.drawFrom < this.notes.length && this.notes[this.drawFrom].end < t - 1.5) this.drawFrom++;
     for (let i = this.drawFrom; i < this.notes.length; i++) {
       const n = this.notes[i];
       const y = hitY - (n.t - t) * speed;
-      if (y < -noteS) break;
+      if (y < -noteH) break;
+      if (n.path) { this.drawLong(n, t, y); continue; }
       if (n.hit) continue;
-      if (y > H + noteS) continue;
+      if (y > H + noteH) continue;
       const sp = this.noteSprites[n.lane];
       g.globalAlpha = n.judged ? 0.3 : 1;
-      g.drawImage(sp.canvas, this.laneX(n.lane) - sp.S / 2, y - sp.S / 2, sp.S, sp.S);
+      g.drawImage(sp.canvas, this.laneX(n.lane) - sp.SW / 2, y - sp.SH / 2, sp.SW, sp.SH);
     }
     g.globalAlpha = 1;
 
-    // hit bursts: expanding squares
+    // hit bursts: expanding rectangles
     this.effects = this.effects.filter((e) => {
       const k = (now - e.t0) / 320;
       if (k >= 1) return false;
       g.globalAlpha = 1 - k;
       g.strokeStyle = e.perfect ? '#fff' : shade(e.col, 0.5);
       g.lineWidth = 8 * (1 - k) + 1;
-      const size = pad * (1 + k * 0.6);
-      roundSq(g, e.x, e.y, size, size * 0.2);
+      roundRect(g, e.x, e.y, laneW * (1 + k * 0.35), noteH * (1 + k * 1.2), noteH * 0.25);
       g.stroke();
       return true;
     });
@@ -610,5 +694,120 @@ export class Game {
       return true;
     });
     g.globalAlpha = 1;
+  }
+
+  // A hold or slide: a glowing ribbon along its path, with the note at the front.
+  drawLong(n, t, headY) {
+    const g = this.g;
+    const { hitY, speed, laneW, noteH } = this;
+    if (n.done && !n.broke) return;               // finished: gone
+    const holding = n.hit && !n.done;
+    const from = holding ? Math.max(t, n.t) : n.t; // the held part is used up
+    const pts = [{ t: from, fl: this.pathLane(n, from) }];
+    for (const q of n.path) if (q.t > from) pts.push({ t: q.t, fl: q.lane });
+    const X = (fl) => this.x0 + laneW * (fl + 0.5);
+    const Y = (tt) => hitY - (tt - t) * speed;
+    const dead = n.broke || (n.judged && !n.hit);
+    g.globalAlpha = dead ? 0.25 : 0.9;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    const w = laneW * 0.46;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      const ya = Y(a.t), yb = Y(b.t);
+      if (ya < -w) break;
+      const grad = g.createLinearGradient(0, ya, 0, yb);
+      grad.addColorStop(0, shade(this.laneColor(a.fl), 0.25));
+      grad.addColorStop(1, shade(this.laneColor(b.fl), 0.25));
+      g.strokeStyle = grad;
+      g.lineWidth = w;
+      g.beginPath(); g.moveTo(X(a.fl), ya); g.lineTo(X(b.fl), yb); g.stroke();
+    }
+    // bright core line
+    g.strokeStyle = 'rgba(255,255,255,0.6)';
+    g.lineWidth = w * 0.22;
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(X(p.fl), Y(p.t)) : g.moveTo(X(p.fl), Y(p.t))));
+    g.stroke();
+    // beads where a slide turns
+    if (n.type === 'slide') {
+      g.fillStyle = '#fff';
+      for (let i = 1; i < pts.length - 1; i++) {
+        g.beginPath(); g.arc(X(pts[i].fl), Y(pts[i].t), w * 0.2, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // end cap
+    const last = pts[pts.length - 1];
+    const sp = this.noteSprites[Math.round(last.fl)];
+    g.globalAlpha *= 0.7;
+    g.drawImage(sp.canvas, X(last.fl) - sp.SW / 2, Y(last.t) - sp.SH / 4, sp.SW, sp.SH / 2);
+    // the note at the front: sits on the line, pulsing, while held
+    g.globalAlpha = dead ? 0.3 : 1;
+    const fl = pts[0].fl;
+    const hs = this.noteSprites[Math.round(fl)];
+    const hy = holding ? hitY : headY;
+    if (holding) {
+      const pulse = n.held ? 1 + 0.08 * Math.sin(performance.now() / 50) : 0.92;
+      g.drawImage(hs.canvas, X(fl) - (hs.SW * pulse) / 2, hy - (hs.SH * pulse) / 2, hs.SW * pulse, hs.SH * pulse);
+      if (n.held) {
+        g.globalAlpha = 0.5;
+        g.fillStyle = '#fff';
+        roundRect(g, X(fl), hy, laneW * 0.9, noteH * 0.8, noteH * 0.2);
+        g.fill();
+      }
+    } else if (!(n.judged && n.hit)) {
+      g.drawImage(hs.canvas, X(fl) - hs.SW / 2, hy - hs.SH / 2, hs.SW, hs.SH);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // The hit line: a glowing synth waveform across all four columns, moving with the music.
+  drawSynth(now) {
+    const g = this.g;
+    const { W, hitY, noteH, laneW } = this;
+    const wave = A.waveform();
+    const N = 120;
+    const amp = noteH * 0.75;
+    this.ripples = this.ripples.filter((r) => now - r.t0 < 450);
+    const ys = new Float32Array(N + 1);
+    for (let i = 0; i <= N; i++) {
+      const x = (i / N) * W;
+      let v = wave ? wave[Math.floor((i / N) * (wave.length - 1))] * 1.4 : 0;
+      v = Math.max(-1, Math.min(1, v));
+      v += Math.sin(i * 0.32 + now * 0.007) * 0.1 + Math.sin(i * 0.11 - now * 0.003) * 0.07;
+      for (const r of this.ripples) {
+        const d = (x - r.x) / (laneW * 0.55);
+        const k = (now - r.t0) / 450;
+        v += r.a * (1 - k) * Math.exp(-d * d) * Math.sin(k * 22);
+      }
+      ys[i] = hitY - v * amp * 0.5;
+    }
+    const grad = g.createLinearGradient(0, 0, W, 0);
+    COLORS.forEach((c, i) => grad.addColorStop((i + 0.5) / COLORS.length, c));
+    const line = (yOf) => {
+      g.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const x = (i / N) * W;
+        i ? g.lineTo(x, yOf(i)) : g.moveTo(x, yOf(i));
+      }
+      g.stroke();
+    };
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    // faint mirror image, for the synth-scope look
+    g.globalAlpha = 0.3;
+    g.strokeStyle = grad;
+    g.lineWidth = 3;
+    line((i) => 2 * hitY - ys[i]);
+    // glow, colour, white core
+    g.globalAlpha = 0.25;
+    g.lineWidth = 14;
+    line((i) => ys[i]);
+    g.globalAlpha = 1;
+    g.lineWidth = 5;
+    line((i) => ys[i]);
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = 1.8;
+    line((i) => ys[i]);
   }
 }

@@ -3,7 +3,7 @@
 import { settings } from './settings.js';
 
 let ctx = null;
-let master, musicBus, duckGain, sfxBus, noiseBuf;
+let master, musicBus, duckGain, sfxBus, noiseBuf, scope, scopeData;
 
 export function getCtx() {
   if (!ctx) {
@@ -22,6 +22,12 @@ export function getCtx() {
     duckGain = ctx.createGain();
     musicBus.connect(duckGain);
     duckGain.connect(master);
+    // the music's live waveform, drawn as the synth hit line
+    scope = ctx.createAnalyser();
+    scope.fftSize = 1024;
+    scope.smoothingTimeConstant = 0.5;
+    scopeData = new Float32Array(scope.fftSize);
+    musicBus.connect(scope);
     sfxBus = ctx.createGain();
     sfxBus.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -30,6 +36,13 @@ export function getCtx() {
     applyVolumes();
   }
   return ctx;
+}
+
+// Current music waveform (-1..1), or null before audio starts.
+export function waveform() {
+  if (!scope) return null;
+  scope.getFloatTimeDomainData(scopeData);
+  return scopeData;
 }
 
 // Must run inside a tap/click so browsers (especially iPad) allow sound.

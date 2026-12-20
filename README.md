@@ -1,6 +1,6 @@
 # 🎤 Beat Blast! The Rhythm Game Show
 
-A rhythm game for kids that feels like a TV game show. Four columns, each one plain bright colour with a big square button. Pick a song, then tap the buttons as the squares slide down to the beat. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
+A rhythm game for kids that feels like a TV game show. Four bright columns and a glowing synth line near the bottom that wiggles with the music. Pick a song, then tap right on each note as it crosses the line. Spotlights, applause, streaks, a crowd meter, a bonus round and star ratings.
 
 Made for fun at home. Not for commercial use.
 
@@ -15,12 +15,16 @@ Made for fun at home. Not for commercial use.
 - Notes fall down the lanes. Tap the matching circle when a note reaches it.
 - **Tablet / phone:** tap the lanes. **Keyboard:** `D F J K` or the arrow keys.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.
-- You have 3 lives ❤️❤️❤️. Each miss loses one, and 10 hits in a row win one back (up to 3). Lose all 3 and the song stops: **Out of lives! So close!**
+- Notes come in three kinds:
+  - **Tap notes**: tap right on the note as it crosses the line.
+  - **Hold notes** (a note with a tail): tap it, then keep your finger on until the tail has passed.
+  - **Slide notes** (a tail that zig-zags between columns): tap it, then slide your finger along with it.
+- **No-fail mode** (on by default, in ⚙️ settings): missing notes never ends the song. Turn it off to play with 3 lives ❤️❤️❤️: each miss loses one, 10 hits in a row win one back, and losing all 3 stops the song.
 - Every 10 in a row raises the points multiplier (up to x4).
 - Fill the 👏 **CROWD** meter to start a **BONUS ROUND** with double points for 10 seconds.
 - Streak milestones at 10, 25, 50, 75 and 100 set off cheers, airhorns and confetti. There is no voiceover.
 - End of song: drumroll, 1 to 5 stars, final score, and a **NEW RECORD** banner for a personal best.
-- Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). All use the same 4 buttons.
+- Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). Harder levels have more notes, double notes and faster zig-zags.
 - Press `Esc` or ⏸ to pause.
 
 ## Adding music
