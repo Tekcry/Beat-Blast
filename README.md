@@ -8,6 +8,8 @@ Made for fun at home. Not for commercial use.
 
 ## How to play
 
+- Pick a song: tap a song card to hear it, tap it again to stop. Tap **▶ PLAY** on that card, then pick 🐢 Easy, 🐰 Medium or 🚀 Hard to start.
+
 - Upright (portrait) only. The 4 columns fill the width of the screen. Turn a phone or tablet sideways and the game pauses and asks to be turned back upright. On a computer it plays in a tall window in the middle of the screen.
 
 - Notes fall down the lanes. Tap the matching circle when a note reaches it.

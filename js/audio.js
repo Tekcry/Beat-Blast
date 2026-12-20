@@ -69,6 +69,37 @@ export function playMusic(buffer, when) {
   return s;
 }
 
+// Menu preview: loops part of a song with a gentle fade in / out.
+let preview = null;
+export function playPreview(buffer, offset = 0) {
+  stopPreview();
+  const c = getCtx();
+  const s = c.createBufferSource();
+  const g = c.createGain();
+  s.buffer = buffer;
+  s.loop = true;
+  s.loopStart = Math.min(offset, Math.max(0, buffer.duration - 1));
+  s.loopEnd = buffer.duration;
+  s.connect(g);
+  g.connect(musicBus);
+  const t = c.currentTime;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(1, t + 0.6);
+  s.start(t, s.loopStart);
+  preview = { s, g };
+}
+export function stopPreview() {
+  if (!preview || !ctx) { preview = null; return; }
+  const { s, g } = preview;
+  preview = null;
+  const t = ctx.currentTime;
+  g.gain.cancelScheduledValues(t);
+  g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+  g.gain.setTargetAtTime(0.0001, t, 0.08);
+  try { s.stop(t + 0.4); } catch { /* already stopped */ }
+}
+export function previewPlaying() { return !!preview; }
+
 export function stopSource(s) {
   if (!s) return;
   try { s.onended = null; s.stop(); } catch { /* already stopped */ }

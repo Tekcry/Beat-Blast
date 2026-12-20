@@ -30,6 +30,8 @@ const state = {
   selected: null,
   current: null,   // { song, buffer, analysis, diff }
   busy: false,
+  previewId: null,
+  previewToken: 0,
   preparing: new Map(), // song id -> promise while a newly added song is being scanned
   resultsToken: 0,
 };
@@ -37,6 +39,7 @@ const state = {
 // ---------------------------------------------------------------- screens
 
 function show(id) {
+  if (id !== 'songs') stopPreview();
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + id));
   state.screen = id;
   A.sfx.whoosh();
@@ -141,20 +144,29 @@ function starsHtml(n) {
 function renderGrid(grid, songs, withAdd) {
   grid.innerHTML = '';
   songs.forEach((song, i) => {
-    const b = document.createElement('button');
+    const b = document.createElement('div');
     b.className = 'song-card c' + (i % 6);
-    b.innerHTML = `<span class="sc-emoji"></span><span class="sc-title"></span><span class="sc-artist"></span><span class="sc-stars">${starsHtml(Lib.bestStars(song.id))}</span>`;
+    b.dataset.id = song.id;
+    b.setAttribute('role', 'button');
+    b.tabIndex = 0;
+    b.innerHTML = `<span class="sc-emoji"></span>
+      <span class="sc-info"><span class="sc-title"></span><span class="sc-artist"></span><span class="sc-stars">${starsHtml(Lib.bestStars(song.id))}</span></span>
+      <button class="sc-play">▶ PLAY</button>`;
     b.querySelector('.sc-emoji').textContent = song.emoji || '🎵';
     b.querySelector('.sc-title').textContent = song.title;
     b.querySelector('.sc-artist').textContent = state.preparing.has(song.id) ? '⏳ Getting ready…' : (song.artist || '');
-    if (state.preparing.has(song.id)) b.classList.add('preparing');
-    b.addEventListener('click', () => openPlayModal(song));
+    b.addEventListener('click', (e) => {
+      if (e.target.closest('.sc-play')) { e.stopPropagation(); openPlayModal(song); }
+      else selectSong(song);
+    });
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
     grid.appendChild(b);
   });
+  markCards();
   if (withAdd) {
     const add = document.createElement('button');
     add.className = 'song-card add-card';
-    add.innerHTML = '<span class="sc-emoji">➕</span><span class="sc-title">Add songs</span><span class="sc-artist">Pick music files from this device</span>';
+    add.innerHTML = '<span class="sc-emoji">➕</span><span class="sc-info"><span class="sc-title">Add songs</span><span class="sc-artist">Pick music files from this device</span></span>';
     add.addEventListener('click', () => $('#file-input').click());
     grid.appendChild(add);
   }
@@ -205,6 +217,66 @@ addEventListener('drop', (e) => {
 
 // ---------------------------------------------------------------- play modal
 
+// ---------------------------------------------------------------- menu preview
+
+const buffers = new Map(); // song id -> Promise<AudioBuffer> (a few recent ones)
+function getBuffer(song) {
+  if (!buffers.has(song.id)) {
+    const p = (async () => {
+      if (song.kind === 'demo') return renderDemo(song);
+      const data = song.kind === 'mine'
+        ? await (await Lib.getSongBlob(song.id)).arrayBuffer()
+        : await fetch(song.url).then((r) => { if (!r.ok) throw new Error('Song file missing'); return r.arrayBuffer(); });
+      return A.decode(data);
+    })();
+    p.catch(() => buffers.delete(song.id));
+    buffers.set(song.id, p);
+    while (buffers.size > 4) buffers.delete(buffers.keys().next().value);
+  }
+  return buffers.get(song.id);
+}
+
+function previewOffset(song, buf) {
+  if (song.kind === 'demo') return 0.5 + (16 * 60) / song.bpm; // where the tune starts
+  return buf.duration > 60 ? buf.duration * 0.3 : 0;           // skip most intros
+}
+
+function markCards(loadingId) {
+  document.querySelectorAll('.song-card[data-id]').forEach((c) => {
+    const sel = c.dataset.id === state.previewId;
+    c.classList.toggle('selected', sel);
+    c.classList.toggle('loading', sel && c.dataset.id === loadingId);
+    c.classList.toggle('playing', sel && A.previewPlaying());
+  });
+}
+
+function stopPreview() {
+  state.previewToken++;
+  A.stopPreview();
+  markCards();
+}
+
+// Tap a song once: it's picked and starts playing. Tap it again to stop/start the music.
+async function selectSong(song) {
+  A.unlock();
+  if (state.previewId === song.id && A.previewPlaying()) { stopPreview(); return; }
+  state.selected = song;
+  state.previewId = song.id;
+  const token = ++state.previewToken;
+  A.stopPreview();
+  A.sfx.select();
+  markCards(song.id);
+  try {
+    const buf = await getBuffer(song);
+    if (token !== state.previewToken || state.screen !== 'songs') return;
+    A.playPreview(buf, previewOffset(song, buf));
+  } catch (err) {
+    console.error(err);
+    if (token === state.previewToken) toast("😕 Couldn't play that song. Try a different file.", 4000);
+  }
+  if (token === state.previewToken) markCards();
+}
+
 function openPlayModal(song) {
   state.selected = song;
   A.sfx.select();
@@ -220,24 +292,24 @@ function openPlayModal(song) {
   openModal('#modal-play');
 }
 
+// Picking a difficulty starts the game.
 document.querySelectorAll('.diff').forEach((b) => {
   b.addEventListener('click', () => {
     state.diff = b.dataset.diff;
     saveJSON('bb_diff', state.diff);
     document.querySelectorAll('.diff').forEach((x) => x.classList.toggle('on', x === b));
-    A.sfx.select();
+    closeModal('#modal-play');
+    playSong(state.selected, state.diff);
   });
 });
 
 $('#btn-close-play').addEventListener('click', () => closeModal('#modal-play'));
-$('#btn-play').addEventListener('click', () => {
-  closeModal('#modal-play');
-  playSong(state.selected, state.diff);
-});
 $('#btn-delete-song').addEventListener('click', async () => {
   const s = state.selected;
   if (!s || s.kind !== 'mine') return;
   if (!confirm(`Remove "${s.title}" from this device?`)) return;
+  if (state.previewId === s.id) { stopPreview(); state.previewId = null; }
+  buffers.delete(s.id);
   await Lib.deleteSong(s.id);
   closeModal('#modal-play');
   toast('Song removed.');
@@ -248,18 +320,8 @@ $('#btn-delete-song').addEventListener('click', async () => {
 
 async function loadSong(song, onProgress) {
   if (state.current && state.current.song.id === song.id) return state.current;
-  let buffer;
-  if (song.kind === 'demo') {
-    onProgress(0.05, 'Warming up the band…');
-    buffer = await renderDemo(song);
-  } else {
-    onProgress(0.02, 'Fetching your song…');
-    const data = song.kind === 'mine'
-      ? await (await Lib.getSongBlob(song.id)).arrayBuffer()
-      : await fetch(song.url).then((r) => { if (!r.ok) throw new Error('Song file missing'); return r.arrayBuffer(); });
-    onProgress(0.08, 'Tuning the instruments…');
-    buffer = await A.decode(data);
-  }
+  onProgress(0.05, song.kind === 'demo' ? 'Warming up the band…' : 'Tuning the instruments…');
+  const buffer = await getBuffer(song);
   if (state.preparing.has(song.id)) {
     onProgress(0.1, 'Almost ready…');
     await state.preparing.get(song.id);
