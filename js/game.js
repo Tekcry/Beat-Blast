@@ -5,8 +5,7 @@ import { settings } from './settings.js';
 import { LANE_GAP } from './analyzer.js';
 
 // Four columns, always, each one plain colour. Notes are rectangles that are tapped
-// right on them as they cross the synth line. Hold notes have a tail to keep a finger
-// on; slide notes are holds that zig-zag between columns.
+// right on them as they cross the synth line. Hold notes have a tail to keep a finger on.
 const COLORS = ['#ff2d78', '#ffc414', '#1fe070', '#2f8bff'];
 const KEYS = [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']];
 const APPROACH = { slow: 2.3, normal: 1.8, fast: 1.35 };
@@ -381,7 +380,7 @@ export class Game {
     this.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, col });
   }
 
-  // Keep holds and slides going while a finger (or key) stays on them.
+  // Keep holds going while a finger (or key) stays in their column.
   updateLong(t, dt) {
     for (const n of this.active) {
       if (n.done) continue;
@@ -389,7 +388,7 @@ export class Game {
       if (t < n.t) { n.held = true; continue; }   // tapped early: holding starts at the line
       const fl = this.pathLane(n, t);
       const x = this.x0 + this.laneW * (fl + 0.5);
-      const tol = this.laneW * (n.type === 'slide' ? 0.9 : 0.65);
+      const tol = this.laneW * 0.65;
       n.held = false;
       for (const p of this.inputs.values()) {
         if (Math.abs(p.x - x) <= tol) { n.held = true; break; }
@@ -415,7 +414,7 @@ export class Game {
     n.held = false;
     if (ok) {
       const x = this.x0 + this.laneW * (this.pathLane(n, n.end) + 0.5);
-      this.award('perfect', t, x, n.path[n.path.length - 1].lane, n.type === 'slide' ? 'SUPER SLIDE!' : 'NICE HOLD!');
+      this.award('perfect', t, x, n.path[n.path.length - 1].lane, 'NICE HOLD!');
     } else {
       n.broke = true;
       this.miss(n, 'LET GO!');
@@ -703,7 +702,7 @@ export class Game {
     g.globalAlpha = 1;
   }
 
-  // A hold or slide: a glowing ribbon along its path, with the note at the front.
+  // A hold: a glowing tail, with the note at the front.
   drawLong(n, t, headY) {
     const g = this.g;
     const { hitY, speed, laneW, noteH } = this;
@@ -736,13 +735,6 @@ export class Game {
     g.beginPath();
     pts.forEach((p, i) => (i ? g.lineTo(X(p.fl), Y(p.t)) : g.moveTo(X(p.fl), Y(p.t))));
     g.stroke();
-    // beads where a slide turns
-    if (n.type === 'slide') {
-      g.fillStyle = '#fff';
-      for (let i = 1; i < pts.length - 1; i++) {
-        g.beginPath(); g.arc(X(pts[i].fl), Y(pts[i].t), w * 0.2, 0, Math.PI * 2); g.fill();
-      }
-    }
     // end cap
     const last = pts[pts.length - 1];
     const sp = this.noteSprites[Math.round(last.fl)];

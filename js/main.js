@@ -14,7 +14,6 @@ const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!'
 const TIPS = [
   'Tap right on each note as it crosses the wiggly line! Too soon is EARLY.',
   'Long notes with a tail? Keep your finger on until the tail is gone.',
-  'Zig-zag notes: hold on and slide your finger along with them!',
   'Keyboard players: use D F J K or the arrow keys.',
   'Every 10 in a row makes your points bigger!',
   'Fill the CROWD meter for a BONUS ROUND with double points!',
