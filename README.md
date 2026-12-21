@@ -17,13 +17,13 @@ Made for fun at home. Not for commercial use.
 - Ratings: **PERFECT**, **GREAT**, **GOOD**, **MISS**.
 - Notes come in two kinds:
   - **Tap notes**: tap right on the note, best as it crosses the line.
-  - **Hold notes** (a note with a tail): tap it, then keep your finger on until the tail has passed.
+  - **Hold notes** (a note with a tail): tap it and it stops under your finger. Keep holding until the tail has run in for bonus points. Letting go early is fine: it doesn't break your streak.
 - **No-fail mode** (on by default, in ⚙️ settings): missing notes never ends the song. Turn it off to play with 3 lives ❤️❤️❤️: each miss loses one, 10 hits in a row win one back, and losing all 3 stops the song.
 - Every 10 in a row raises the points multiplier (up to x4).
 - Fill the 👏 **CROWD** meter to start a **BONUS ROUND** with double points for 10 seconds.
 - Streak milestones at 10, 25, 50, 75 and 100 set off cheers, airhorns and confetti. There is no voiceover.
 - End of song: drumroll, 1 to 5 stars, final score, and a **NEW RECORD** banner for a personal best.
-- Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). Harder levels have more notes and double notes.
+- Difficulty: 🐢 Easy (slow, fewer notes), 🐰 Medium, 🚀 Hard (fast, more notes). Medium and Hard fall faster, have lots more notes and double notes, and keep going through the quiet bits. On Hard, other notes keep coming while you hold.
 - Press `Esc` or ⏸ to pause.
 
 ## Adding music

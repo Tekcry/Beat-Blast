@@ -9,7 +9,7 @@ import { LANE_GAP } from './analyzer.js';
 const COLORS = ['#ff2d78', '#ffc414', '#1fe070', '#2f8bff'];
 const KEYS = [['d', 'a', 'arrowleft'], ['f', 's', 'arrowdown'], ['j', 'w', 'arrowup'], ['k', 'l', 'arrowright']];
 const APPROACH = { slow: 2.3, normal: 1.8, fast: 1.35 };
-const DIFF_APPROACH = { easy: 1.15, normal: 1.0, hard: 0.85 };
+const DIFF_APPROACH = { easy: 1.15, normal: 0.88, hard: 0.72 };
 const WINDOW_SCALE = { easy: 1.35, normal: 1.15, hard: 1.0 };
 const MAX_LIVES = 3;   // misses allowed before the song stops
 const REGEN_HITS = 10; // hits in a row that win a life back
@@ -90,6 +90,10 @@ export class Game {
       judged: false, hit: false, done: false, broke: false, lost: 0, acc: 0, held: false,
     }));
     this.longCount = this.notes.filter((n) => n.path).length;
+    this.letGo = 0;          // holds let go early (not counted against you)
+    // the song is over shortly after its last note (skips long fade-outs / silence)
+    const lastNote = this.notes.reduce((m, n) => Math.max(m, n.end), 0);
+    this.endAt = Math.min(this.duration + 0.3, lastNote + 1.5);
     this.active = [];        // long notes being held right now
     this.inputs = new Map(); // fingers / keys down: id -> { x, y }
     this.ripples = [];       // bumps on the synth line
@@ -138,6 +142,8 @@ export class Game {
     this.leadIn = Math.max(3.3, this.approach + 0.8);
     this.t0 = ctx.currentTime + this.leadIn;
     this.src = A.playMusic(this.buffer, this.t0);
+    // backup: if the music runs out before the game noticed, show the results anyway
+    this.src.onended = () => { if (this.running && !this.paused) this.finish(); };
     // countdown beeps on whole seconds before the music starts
     for (let i = 3; i >= 1; i--) A.sfx.countdown(false, this.t0 - i * 0.8);
     A.sfx.countdown(true, this.t0);
@@ -154,12 +160,12 @@ export class Game {
     this._raf = requestAnimationFrame(loop);
   }
 
-  stop() {
+  stop(fade = 0) {
     this.running = false;
     cancelAnimationFrame(this._raf);
     removeEventListener('keydown', this._onKey);
     removeEventListener('keyup', this._onKeyUp);
-    A.stopSource(this.src);
+    A.stopSource(this.src, fade);
     this.src = null;
     FX.partyOff();
     this.els.screen.classList.remove('bonus');
@@ -341,7 +347,12 @@ export class Game {
     const rating = ad <= this.win.perfect ? 'perfect' : ad <= this.win.great ? 'great' : ad <= this.win.good ? 'good' : 'early';
     n.judged = true;
     n.hit = true;
-    if (n.path) { n.lost = 0; this.active.push(n); }
+    if (n.path) {
+      // the hold stops where it was pressed; its tail runs into it from there
+      n.lost = 0;
+      n.anchorY = Math.min(y, this.H - this.noteH / 2);
+      this.active.push(n);
+    }
     this.award(rating, t, this.laneX(n.lane), n.lane, undefined, rating === 'early' ? y : this.hitY);
   }
 
@@ -384,9 +395,8 @@ export class Game {
   updateLong(t, dt) {
     for (const n of this.active) {
       if (n.done) continue;
-      if (t >= n.end) { this.finishLong(n, true, t); continue; }
-      if (t < n.t) { n.held = true; continue; }   // tapped early: holding starts at the line
-      const fl = this.pathLane(n, t);
+      if (this.usedUpTo(n, t) >= n.end) { this.finishLong(n, true, t); continue; }
+      const fl = n.lane;
       const x = this.x0 + this.laneW * (fl + 0.5);
       const tol = this.laneW * 0.65;
       n.held = false;
@@ -400,24 +410,27 @@ export class Game {
           n.acc -= 0.1;
           this.score += 10 * this.multiplier() * (t < this.bonusUntil ? 2 : 1);
         }
-        if (Math.random() < 0.6) this.spark(x, this.hitY, Math.random() < 0.5 ? '#fff' : COLORS[Math.round(fl)], 0.7);
+        if (Math.random() < 0.6) this.spark(x, n.anchorY, Math.random() < 0.5 ? '#fff' : COLORS[Math.round(fl)], 0.7);
       } else {
         n.lost += dt;
-        if (n.lost > HOLD_GRACE) this.finishLong(n, n.end - t < 0.3, t);
+        if (n.lost > HOLD_GRACE) this.finishLong(n, n.end - this.usedUpTo(n, t) < 0.3, t);
       }
     }
     this.active = this.active.filter((n) => !n.done);
   }
 
+  // How much of a hold's tail has run into the spot where it is pinned (as song time).
+  usedUpTo(n, t) { return t + (this.hitY - n.anchorY) / this.speed; }
+
+  // Hold finished. Letting go early just ends it: no miss, the streak carries on.
   finishLong(n, ok, t) {
     n.done = true;
     n.held = false;
     if (ok) {
-      const x = this.x0 + this.laneW * (this.pathLane(n, n.end) + 0.5);
-      this.award('perfect', t, x, n.path[n.path.length - 1].lane, 'NICE HOLD!');
+      this.award('perfect', t, this.laneX(n.lane), n.lane, 'NICE HOLD!', n.anchorY);
     } else {
-      n.broke = true;
-      this.miss(n, 'LET GO!');
+      n.letGo = true;
+      this.letGo++;
     }
   }
 
@@ -547,16 +560,22 @@ export class Game {
   }
 
   stats() {
-    const total = this.notes.length + this.longCount || 1;
+    const total = this.notes.length + this.longCount - this.letGo || 1;
     const c = this.counts;
     const acc = (c.perfect + c.great * 0.75 + c.good * 0.5 + c.early * 0.25) / total;
     const stars = acc >= 0.93 ? 5 : acc >= 0.82 ? 4 : acc >= 0.66 ? 3 : acc >= 0.45 ? 2 : 1;
-    return { score: this.score, counts: { ...c }, maxStreak: this.maxStreak, accuracy: acc, stars, total: this.notes.length + this.longCount };
+    return { score: this.score, counts: { ...c }, maxStreak: this.maxStreak, accuracy: acc, stars, total };
   }
 
   // ------------------------------------------------------------ frame
   frame() {
     if (this.paused) return;
+    // phones can stop the sound clock (calls, other apps): start it again
+    const ac = A.getCtx();
+    if (ac.state !== 'running' && ac.state !== 'closed' && !this._resuming) {
+      this._resuming = true;
+      ac.resume().catch(() => {}).finally(() => { this._resuming = false; });
+    }
     const t = this.songTime();
     const dt = this.lastT === null ? 0 : Math.max(0, Math.min(0.1, t - this.lastT));
     this.lastT = t;
@@ -616,12 +635,15 @@ export class Game {
 
     this.render(t);
 
-    if (!this.finished && t > this.duration + 0.3) {
-      this.finished = true;
-      const s = this.stats();
-      this.stop();
-      this.onFinish(s);
-    }
+    if (!this.finished && t > this.endAt) this.finish();
+  }
+
+  finish() {
+    if (this.finished) return;
+    this.finished = true;
+    const s = this.stats();
+    this.stop(1.2);
+    this.onFinish(s);
   }
 
   laneColor(fl) { return COLORS[Math.max(0, Math.min(this.lanes - 1, Math.round(fl)))]; }
@@ -706,9 +728,9 @@ export class Game {
   drawLong(n, t, headY) {
     const g = this.g;
     const { hitY, speed, laneW, noteH } = this;
-    if (n.done && !n.broke) return;               // finished: gone
+    if (n.done && !n.broke) return;               // finished or let go: gone
     const holding = n.hit && !n.done;
-    const from = holding ? Math.max(t, n.t) : n.t; // the held part is used up
+    const from = holding ? this.usedUpTo(n, t) : n.t; // the held part is used up
     const pts = [{ t: from, fl: this.pathLane(n, from) }];
     for (const q of n.path) if (q.t > from) pts.push({ t: q.t, fl: q.lane });
     const X = (fl) => this.x0 + laneW * (fl + 0.5);

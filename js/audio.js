@@ -77,7 +77,9 @@ export function playMusic(buffer, when) {
   const c = getCtx();
   const s = c.createBufferSource();
   s.buffer = buffer;
-  s.connect(musicBus);
+  s._gain = c.createGain();
+  s.connect(s._gain);
+  s._gain.connect(musicBus);
   s.start(when);
   return s;
 }
@@ -113,10 +115,20 @@ export function stopPreview() {
 }
 export function previewPlaying() { return !!preview; }
 
-export function stopSource(s) {
+// Stop a sound, optionally fading it out over `fade` seconds.
+export function stopSource(s, fade = 0) {
   if (!s) return;
-  try { s.onended = null; s.stop(); } catch { /* already stopped */ }
-  try { s.disconnect(); } catch { /* ignore */ }
+  s.onended = null;
+  if (fade > 0 && s._gain && ctx) {
+    const t = ctx.currentTime;
+    s._gain.gain.setValueAtTime(s._gain.gain.value, t);
+    s._gain.gain.linearRampToValueAtTime(0, t + fade);
+    try { s.stop(t + fade + 0.05); } catch { /* already stopped */ }
+    setTimeout(() => { try { s.disconnect(); s._gain.disconnect(); } catch { /* ignore */ } }, (fade + 0.2) * 1000);
+    return;
+  }
+  try { s.stop(); } catch { /* already stopped */ }
+  try { s.disconnect(); if (s._gain) s._gain.disconnect(); } catch { /* ignore */ }
 }
 
 export function duck(on) {

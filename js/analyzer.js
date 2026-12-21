@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 10;
+export const ANALYSIS_VERSION = 11;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -299,9 +299,11 @@ export async function analyze(buffer, onProgress = () => {}) {
 
   const DIFFS = {
     // every: seconds between hold notes (random within range); holdBeats: length range in beats
-    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0, every: [5, 9], holdBeats: [2, 4] },
-    normal: { lanes: 4, beatP: 0.2, subP: 0.8, gap: 0.24, chordP: 0.97, every: [4, 8], holdBeats: [2, 4] },
-    hard:   { lanes: 4, beatP: 0.08, subP: 0.45, gap: 0.15, chordP: 0.93, every: [3.5, 7], holdBeats: [1, 3] },
+    // fill: no gap longer than this many beats while the song is playing (0 = off)
+    // tapsDuringHold: other columns keep going while a hold is held
+    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0, every: [5, 9], holdBeats: [2, 4], fill: 0 },
+    normal: { lanes: 4, beatP: 0.08, subP: 0.55, gap: 0.2, chordP: 0.78, every: [4, 8], holdBeats: [2, 4], fill: 1 },
+    hard:   { lanes: 4, beatP: 0, subP: 0.2, gap: 0.15, chordP: 0.6, every: [3.5, 7], holdBeats: [1, 3], fill: 0.5, tapsDuringHold: true },
   };
 
   const charts = {};
@@ -319,6 +321,28 @@ export async function analyze(buffer, onProgress = () => {}) {
       if (t - lastT < cfg.gap) continue;
       picked.push({ t, v: c.v, b: brightness(c.f), chord: !c.sub && c.v >= chordTh });
       lastT = t;
+    }
+    // Keep players busy: fill any quiet stretch with notes on the beat grid,
+    // from the first to the last loud moment of the song.
+    if (cfg.fill) {
+      let step = cfg.fill;
+      if (step < 1 && beatLen < 0.45) step = 1;   // fast songs: whole beats are plenty
+      if (step >= 1 && beatLen < 0.36) step = 2;
+      const loudC = cands.filter((c) => c.loud);
+      const from = loudC.length ? loudC[0].t : 0, to = loudC.length ? loudC[loudC.length - 1].t : 0;
+      const grid = cands.filter((c) => c.t >= from && c.t <= to && (step < 1 || !c.sub) && (step < 2 || c.idx % 2 === 0));
+      const maxGap = step * beatLen * 1.25;
+      const times = picked.map((p) => p.t);
+      for (const c of grid) {
+        // nearest picked notes either side
+        let lo = 0, hi = times.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (times[m] < c.snap) lo = m + 1; else hi = m; }
+        const before = lo > 0 ? times[lo - 1] : -99, after = lo < times.length ? times[lo] : 99;
+        if (after - before <= maxGap) continue;
+        if (c.snap - before < Math.max(cfg.gap, step * beatLen * 0.75) || after - c.snap < cfg.gap) continue;
+        times.splice(lo, 0, c.snap);
+        picked.splice(lo, 0, { t: c.snap, v: c.v, b: brightness(c.f), chord: false });
+      }
     }
     // lanes: rank by brightness so every lane gets used evenly
     const order = picked.map((p, i) => i).sort((a, b) => picked[a].b - picked[b].b);
@@ -350,12 +374,13 @@ export async function analyze(buffer, onProgress = () => {}) {
       lastIn[lane] = t;
       const gapPrev = prev1 ? p.t - prev1.t : 9;
       const gapNext = picked[i + 1] ? picked[i + 1].t - p.t : 9;
-      if (p.chord && gapPrev > 0.3 && gapNext > 0.3) {
+      if (p.chord && gapPrev > 0.25 && gapNext > 0.25) {
         const l2 = freeLane((lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes, t, lane);
         if (l2 >= 0) { notes.push({ t, lane: l2 }); lastIn[l2] = t; }
       }
     }
     charts[name] = { lanes: cfg.lanes, notes: addLongNotes(notes, cfg, rng, beatLen, duration) };
+    charts[name].notes.sort((a, b) => a.t - b.t || a.lane - b.lane);
   }
   onProgress(1);
 
@@ -381,9 +406,19 @@ function addLongNotes(notes, cfg, rng, beatLen, duration) {
   let skipUntil = -1;
   const lastIn = [-10, -10, -10, -10]; // last time each column was used
   const keep = (n) => { out.push(n); lastIn[n.lane] = n.t; };
+  let hold = null;          // the hold being played right now
+  let lastDuring = -10;     // last tap kept while a hold is going (Hard)
   for (let i = 0; i < notes.length; i++) {
     const nt = notes[i];
-    if (nt.t <= skipUntil) continue;
+    if (nt.t <= skipUntil) {
+      // Hard: keep some taps in the other columns while the hold is held
+      if (cfg.tapsDuringHold && hold && nt.lane !== hold.lane && nt.t > hold.t + 0.3 && nt.t < hold.end
+        && nt.t - lastDuring >= 0.4 && nt.t - lastIn[nt.lane] >= LANE_GAP) {
+        keep(nt);
+        lastDuring = nt.t;
+      }
+      continue;
+    }
     // a column's first note after a long note must also be clear of its tail
     if (nt.t - lastIn[nt.lane] < LANE_GAP) continue;
     const sameTime = (notes[i + 1] && notes[i + 1].t === nt.t) || (notes[i - 1] && notes[i - 1].t === nt.t);
@@ -392,7 +427,8 @@ function addLongNotes(notes, cfg, rng, beatLen, duration) {
     const end = Math.round((nt.t + beatsLong * beatLen) * 1000) / 1000;
     if (end > duration - 1.5) { keep(nt); continue; }
     const path = [{ t: nt.t, lane: nt.lane }, { t: end, lane: nt.lane }];
-    out.push({ t: nt.t, lane: nt.lane, type: 'hold', end, path });
+    hold = { t: nt.t, lane: nt.lane, type: 'hold', end, path };
+    out.push(hold);
     lastIn[nt.lane] = end;
     skipUntil = end + Math.max(0.35, beatLen * 0.75);
     next = end + range(cfg.every);

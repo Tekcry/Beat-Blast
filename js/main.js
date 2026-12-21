@@ -13,7 +13,7 @@ const DIFF_NAMES = { easy: 'Easy', normal: 'Medium', hard: 'Hard' };
 const RESULT_TITLES = ['', 'GOOD EFFORT!', 'NICE TRY!', 'GREAT JOB!', 'AMAZING!', 'SUPERSTAR!'];
 const TIPS = [
   'Tap right on each note as it crosses the wiggly line! Too soon is EARLY.',
-  'Long notes with a tail? Keep your finger on until the tail is gone.',
+  'Long notes with a tail stop under your finger - hold on for bonus points!',
   'Keyboard players: use D F J K or the arrow keys.',
   'Every 10 in a row makes your points bigger!',
   'Fill the CROWD meter for a BONUS ROUND with double points!',
@@ -367,29 +367,24 @@ async function showResults(stats) {
   });
 
   show('results');
-  A.sfx.drumroll(2.2);
-  await sleep(2300);
-  if (!alive()) return;
+  A.sfx.cymbal();
   FX.flash();
   panel.classList.remove('hidden-reveal');
   $('#res-heading').textContent = '🎤 The results! 🎤';
 
   // stars one by one
   for (let i = 0; i < stats.stars; i++) {
-    await sleep(380);
+    await sleep(i ? 140 : 60);
     if (!alive()) return;
     stars.children[i].classList.add('on');
     A.sfx.star(i);
     const r = stars.children[i].getBoundingClientRect();
     FX.burst(r.left + r.width / 2, r.top + r.height / 2, 18, 0.6);
   }
-  await sleep(300);
-  if (!alive()) return;
-
   // score counts up
   const el = $('#res-score');
   const t0 = performance.now();
-  const dur = 1300;
+  const dur = 700;
   await new Promise((res) => {
     let lastTick = 0;
     const step = (now) => {
