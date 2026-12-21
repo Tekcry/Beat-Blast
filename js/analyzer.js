@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 11;
+export const ANALYSIS_VERSION = 12;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -301,7 +301,7 @@ export async function analyze(buffer, onProgress = () => {}) {
     // every: seconds between hold notes (random within range); holdBeats: length range in beats
     // fill: no gap longer than this many beats while the song is playing (0 = off)
     // tapsDuringHold: other columns keep going while a hold is held
-    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0, every: [5, 9], holdBeats: [2, 4], fill: 0 },
+    easy:   { lanes: 4, beatP: 0.3, subP: 2.0, gap: 0.5, chordP: 2.0, every: [5, 9], holdBeats: [2, 4], fill: 2 },
     normal: { lanes: 4, beatP: 0.08, subP: 0.55, gap: 0.2, chordP: 0.78, every: [4, 8], holdBeats: [2, 4], fill: 1 },
     hard:   { lanes: 4, beatP: 0, subP: 0.2, gap: 0.15, chordP: 0.6, every: [3.5, 7], holdBeats: [1, 3], fill: 0.5, tapsDuringHold: true },
   };
