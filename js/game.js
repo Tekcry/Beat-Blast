@@ -16,7 +16,7 @@ const REGEN_HITS = 10; // hits in a row that win a life back
 const POINTS = { perfect: 100, great: 70, good: 40, early: 20 };
 const RATING_TEXT = { perfect: 'PERFECT!', great: 'GREAT!', good: 'GOOD', early: 'EARLY!', miss: 'MISS' };
 const NOTE_H = 1.25;       // note height, as a share of the column width
-const HOLD_GRACE = 0.25;   // seconds a finger can slip off a hold before it breaks
+const HOLD_GRACE = 0.25;   // a hold still counts as finished if let go this close to its end
 
 const MILESTONES = {
   10: ['🔥 10 IN A ROW!', 'Ten in a row!'],
@@ -90,7 +90,7 @@ export class Game {
       judged: false, hit: false, done: false, broke: false, lost: 0, acc: 0, held: false,
     }));
     this.longCount = this.notes.filter((n) => n.path).length;
-    this.letGo = 0;          // holds let go early (not counted against you)
+    this.letGo = 0;          // holds not held to the end (not counted against you)
     // the song is over shortly after its last note (skips long fade-outs / silence)
     const lastNote = this.notes.reduce((m, n) => Math.max(m, n.end), 0);
     this.endAt = Math.min(this.duration + 0.3, lastNote + 1.5);
@@ -395,7 +395,7 @@ export class Game {
   updateLong(t, dt) {
     for (const n of this.active) {
       if (n.done) continue;
-      if (this.usedUpTo(n, t) >= n.end) { this.finishLong(n, true, t); continue; }
+      if (this.usedUpTo(n, t) >= n.end) { this.finishLong(n, n.lost <= HOLD_GRACE, t); continue; }
       const fl = n.lane;
       const x = this.x0 + this.laneW * (fl + 0.5);
       const tol = this.laneW * 0.65;
@@ -412,8 +412,8 @@ export class Game {
         }
         if (Math.random() < 0.6) this.spark(x, n.anchorY, Math.random() < 0.5 ? '#fff' : COLORS[Math.round(fl)], 0.7);
       } else {
+        // let go: it stays put (dimmed) until the tail has run in; press again to carry on
         n.lost += dt;
-        if (n.lost > HOLD_GRACE) this.finishLong(n, n.end - this.usedUpTo(n, t) < 0.3, t);
       }
     }
     this.active = this.active.filter((n) => !n.done);
@@ -422,7 +422,7 @@ export class Game {
   // How much of a hold's tail has run into the spot where it is pinned (as song time).
   usedUpTo(n, t) { return t + (this.hitY - n.anchorY) / this.speed; }
 
-  // Hold finished. Letting go early just ends it: no miss, the streak carries on.
+  // Hold finished. Not holding at the end is fine: no miss, the streak carries on.
   finishLong(n, ok, t) {
     n.done = true;
     n.held = false;
@@ -736,7 +736,8 @@ export class Game {
     const X = (fl) => this.x0 + laneW * (fl + 0.5);
     const Y = (tt) => hitY - (tt - t) * speed;
     const dead = n.broke || (n.judged && !n.hit);
-    g.globalAlpha = dead ? 0.25 : 0.9;
+    const dim = holding && !n.held;
+    g.globalAlpha = dead ? 0.25 : dim ? 0.5 : 0.9;
     g.lineCap = 'round';
     g.lineJoin = 'round';
     const w = laneW * 0.46;
@@ -764,7 +765,7 @@ export class Game {
     g.globalAlpha *= 0.7;
     g.drawImage(sp.canvas, X(last.fl) - sp.SW / 2, Y(last.t) - capH / 2, sp.SW, capH);
     // the note at the front: sits on the line, pulsing, while held
-    g.globalAlpha = dead ? 0.3 : 1;
+    g.globalAlpha = dead ? 0.3 : dim ? 0.6 : 1;
     const fl = pts[0].fl;
     const hs = this.noteSprites[Math.round(fl)];
     const hy = holding ? Y(pts[0].t) : headY;

@@ -4,7 +4,7 @@
 // 3. Beat positions with dynamic-programming beat tracking (Ellis 2007).
 // 4. Notes on strong beats / half-beats, lanes picked from how "bright" each hit sounds.
 
-export const ANALYSIS_VERSION = 12;
+export const ANALYSIS_VERSION = 13;
 
 const N = 1024;   // FFT size
 const HOP = 256;  // hop between frames
@@ -375,8 +375,11 @@ export async function analyze(buffer, onProgress = () => {}) {
       const gapPrev = prev1 ? p.t - prev1.t : 9;
       const gapNext = picked[i + 1] ? picked[i + 1].t - p.t : 9;
       if (p.chord && gapPrev > 0.25 && gapNext > 0.25) {
-        const l2 = freeLane((lane + 1 + Math.floor(rng() * (cfg.lanes - 1))) % cfg.lanes, t, lane);
-        if (l2 >= 0) { notes.push({ t, lane: l2 }); lastIn[l2] = t; }
+        // double notes: one for each hand (left hand = columns 1-2, right hand = 3-4)
+        const other = hand(lane) ? [0, 1] : [2, 3];
+        if (rng() < 0.5) other.reverse();
+        const l2 = other.find((l) => t - lastIn[l] >= LANE_GAP);
+        if (l2 !== undefined) { notes.push({ t, lane: l2 }); lastIn[l2] = t; }
       }
     }
     charts[name] = { lanes: cfg.lanes, notes: addLongNotes(notes, cfg, rng, beatLen, duration) };
@@ -399,6 +402,9 @@ export async function analyze(buffer, onProgress = () => {}) {
 // Seconds between two notes in the same column.
 export const LANE_GAP = 0.45;
 
+// Columns 1-2 are played by the left hand, 3-4 by the right.
+const hand = (lane) => (lane < 2 ? 0 : 1);
+
 function addLongNotes(notes, cfg, rng, beatLen, duration) {
   const range = (a) => a[0] + rng() * (a[a.length - 1] - a[0]);
   const out = [];
@@ -412,7 +418,8 @@ function addLongNotes(notes, cfg, rng, beatLen, duration) {
     const nt = notes[i];
     if (nt.t <= skipUntil) {
       // Hard: keep some taps in the other columns while the hold is held
-      if (cfg.tapsDuringHold && hold && nt.lane !== hold.lane && nt.t > hold.t + 0.3 && nt.t < hold.end
+      // (only on the other hand's columns, one at a time, so they are easy to reach)
+      if (cfg.tapsDuringHold && hold && hand(nt.lane) !== hand(hold.lane) && nt.t > hold.t + 0.3 && nt.t < hold.end
         && nt.t - lastDuring >= 0.4 && nt.t - lastIn[nt.lane] >= LANE_GAP) {
         keep(nt);
         lastDuring = nt.t;
