@@ -231,6 +231,70 @@ function brass(t, f, dur, vol = 0.07) {
   }
 }
 
+// ---------------------------------------------------------------- baked sounds
+// A crowd cheer is hundreds of tiny synth voices. Building them mid-song stalls
+// an iPad, so the big ones are rendered once into a buffer and replayed.
+
+const baked = new Map();
+
+function bake(key, len, build) {
+  const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OC || baked.has(key)) return;
+  baked.set(key, null);
+  const live = ctx, bus = sfxBus;
+  try {
+    const off = new OC(1, Math.ceil(len * live.sampleRate), live.sampleRate);
+    ctx = off;
+    sfxBus = off.destination;
+    try { build(0); } finally { ctx = live; sfxBus = bus; }
+    const done = (b) => { if (b) baked.set(key, b); };
+    off.oncomplete = (e) => done(e.renderedBuffer);
+    const p = off.startRendering();
+    if (p && p.then) p.then(done, () => {});
+  } catch { /* no offline rendering: the sound is built live instead */ }
+}
+
+function playBaked(key, t) {
+  const b = baked.get(key);
+  if (!b) return false;
+  const s = ctx.createBufferSource();
+  s.buffer = b;
+  s.connect(sfxBus);
+  s.start(t);
+  return true;
+}
+
+function buildCheer(dur, t) {
+  for (let i = 0; i < 9; i++) {
+    const f = 240 + Math.random() * 220;
+    const st = t + Math.random() * 0.15;
+    osc('sawtooth', f, st, dur, 0.018, {
+      glide: f * (1.25 + Math.random() * 0.2), glideTime: dur * 0.35, attack: 0.12, hold: dur * 0.45,
+      vibrato: { rate: 5 + Math.random() * 3, depth: 6 + Math.random() * 6 },
+      filter: { type: 'bandpass', freq: 900 + Math.random() * 500, q: 2.5 },
+    });
+  }
+  noise(t, dur, 0.05, { freq: 1300, q: 0.6, attack: 0.15, hold: dur * 0.4 });
+  sfx.applause(dur + 0.6, 0.8, t);
+}
+
+function buildAirhorn(t) {
+  [[0, 0.16], [0.22, 0.13], [0.4, 0.75]].forEach(([o, d]) => {
+    for (const f of [415, 419, 830]) {
+      osc('sawtooth', f, t + o, d, 0.05, {
+        attack: 0.01, hold: d * 0.7, glide: f * 0.97, filter: { freq: 2200, q: 2 },
+      });
+    }
+  });
+}
+
+// Render the mid-song crowd sounds ahead of time (call before the song starts).
+export function prepare() {
+  if (!ctx) return;
+  for (const dur of [1.6, 2]) bake('cheer' + dur, dur + 0.8, (t) => buildCheer(dur, t));
+  bake('airhorn', 1.3, buildAirhorn);
+}
+
 const at = (t) => (t ?? ctx.currentTime);
 const ready = () => !!ctx;
 
@@ -311,18 +375,7 @@ export const sfx = {
   },
   cheer(dur = 1.8, t0) {
     if (!ready()) return;
-    const t = at(t0);
-    for (let i = 0; i < 9; i++) {
-      const f = 240 + Math.random() * 220;
-      const st = t + Math.random() * 0.15;
-      osc('sawtooth', f, st, dur, 0.018, {
-        glide: f * (1.25 + Math.random() * 0.2), glideTime: dur * 0.35, attack: 0.12, hold: dur * 0.45,
-        vibrato: { rate: 5 + Math.random() * 3, depth: 6 + Math.random() * 6 },
-        filter: { type: 'bandpass', freq: 900 + Math.random() * 500, q: 2.5 },
-      });
-    }
-    noise(t, dur, 0.05, { freq: 1300, q: 0.6, attack: 0.15, hold: dur * 0.4 });
-    sfx.applause(dur + 0.6, 0.8, t);
+    if (!playBaked('cheer' + dur, at(t0))) buildCheer(dur, at(t0));
   },
   aww(t0) {
     if (!ready()) return;
@@ -338,14 +391,7 @@ export const sfx = {
   },
   airhorn(t0) {
     if (!ready()) return;
-    const t = at(t0);
-    [[0, 0.16], [0.22, 0.13], [0.4, 0.75]].forEach(([o, d]) => {
-      for (const f of [415, 419, 830]) {
-        osc('sawtooth', f, t + o, d, 0.05, {
-          attack: 0.01, hold: d * 0.7, glide: f * 0.97, filter: { freq: 2200, q: 2 },
-        });
-      }
-    });
+    if (!playBaked('airhorn', at(t0))) buildAirhorn(at(t0));
   },
   drumroll(dur = 2, t0) {
     if (!ready()) return;

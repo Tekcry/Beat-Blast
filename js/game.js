@@ -139,6 +139,7 @@ export class Game {
 
   start() {
     const ctx = A.getCtx();
+    A.prepare();
     this.leadIn = Math.max(3.3, this.approach + 0.8);
     this.t0 = ctx.currentTime + this.leadIn;
     this.src = A.playMusic(this.buffer, this.t0);
